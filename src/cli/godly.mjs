@@ -81,13 +81,32 @@ async function main() {
   }
   if (command === 'still') {
     const { renderStill } = await import('../render/engine.js');
-    const scene = await loadScene(positional[0]);
     const output = resolve(options.out || 'out/still.png');
-    const result = renderStill(scene, {
-      time: number('time', 0), frame: number('frame', 0), width: number('width', 320), height: number('height', 180),
-      samples: number('samples', 8), mode: options.mode || 'path', maxBounces: number('bounces', 5),
-      exposure: number('exposure', 1), toneMapping: options.tone || 'agx', effects: [],
-    });
+    const width = number('width', 320), height = number('height', 180);
+    const time = number('time', 0), frame = number('frame', 0);
+    const mode = options.mode || 'path';
+    let result;
+    if ((bool('tiled') || options.workers !== undefined) && mode === 'path' && positional[0] && !positional[0].endsWith('.json')) {
+      const { renderTiledFrame } = await import('../render/tiledPathTracer.js');
+      const { compose, toRGB } = await import('../render/composer.js');
+      const { encodePng } = await import('../render/png.js');
+      const tiled = await renderTiledFrame({
+        modulePath: resolve(positional[0]),
+        width, height, time, frame,
+        samples: number('samples', 8), maxBounces: number('bounces', 5),
+        workers: options.workers ? Number(options.workers) : undefined,
+        tileSize: number('tile-size', 64),
+      });
+      const rgb = toRGB(compose(tiled.linear, width, height, { exposure: number('exposure', 1), toneMapping: options.tone || 'agx', effects: [] }), width, height);
+      result = { width, height, rgb, png: encodePng(width, height, rgb), workers: tiled.workers, tiles: tiled.tiles };
+    } else {
+      const scene = await loadScene(positional[0]);
+      result = renderStill(scene, {
+        time, frame, width, height,
+        samples: number('samples', 8), mode, maxBounces: number('bounces', 5),
+        exposure: number('exposure', 1), toneMapping: options.tone || 'agx', effects: [],
+      });
+    }
     mkdirSync(dirname(output), { recursive: true }); writeFileSync(output, result.png);
     console.log(`Wrote ${output} (${result.width}x${result.height})`);
     return;
@@ -252,23 +271,50 @@ async function main() {
     let rgbFrames = [], width = number('width', 0) || undefined, height = number('height', 0) || undefined;
     const inputPath = resolve(input);
     const isScene = /\.(json|mjs|js)$/.test(inputPath);
+    let sceneModule = null;
     if (isScene) {
       const { renderStill } = await import('../render/engine.js');
+      const useTiled = (bool('tiled') || options.workers !== undefined) && (options.mode || 'raster') === 'path' && !inputPath.endsWith('.json');
       let sceneSource = await resolveSceneSource(input);
+      if (!inputPath.endsWith('.json')) sceneModule = await import(pathToFileURL(inputPath).href);
       if (typeof sceneSource !== 'function') {
         const { sceneFromJSON } = await import('../director/director.js');
         const spec = sceneSource;
         sceneSource = (time, frame) => sceneFromJSON(spec).seek(time);
       }
-      const frames = number('frames', Math.round(fps * number('duration', 2)));
-      for (let f = 0; f < frames; f++) {
-        const time = f / fps;
-        const result = renderStill(sceneSource(time, f), {
-          time, frame: f, mode: options.mode || 'raster', width: number('width', 320), height: number('height', 180),
-          samples: number('samples', 2), toneMapping: options.tone || 'agx',
-        });
-        rgbFrames.push(result.rgb);
-        width = result.width; height = result.height;
+      const durationSec = number('duration', sceneModule?.DURATION ?? 2);
+      const frames = number('frames', Math.round(fps * durationSec));
+      const w = number('width', 320), h = number('height', 180);
+      if (useTiled) {
+        const { TileRenderPool } = await import('../render/tiledPathTracer.js');
+        const { compose, toRGB } = await import('../render/composer.js');
+        const pool = new TileRenderPool({ workers: options.workers ? Number(options.workers) : undefined, tileSize: number('tile-size', 64) });
+        try {
+          for (let f = 0; f < frames; f++) {
+            const time = f / fps;
+            const tiled = await pool.renderFrame({
+              modulePath: inputPath, width: w, height: h, time, frame: f,
+              samples: number('samples', 2), maxBounces: number('bounces', 4),
+            });
+            const rgb = toRGB(compose(tiled.linear, w, h, { toneMapping: options.tone || 'agx', effects: [] }), w, h);
+            if (typeof sceneModule?.applyOverlay === 'function') sceneModule.applyOverlay(rgb, w, h, { time, frame: f, frames, fps });
+            rgbFrames.push(rgb);
+            width = w; height = h;
+          }
+        } finally {
+          await pool.close();
+        }
+      } else {
+        for (let f = 0; f < frames; f++) {
+          const time = f / fps;
+          const result = renderStill(sceneSource(time, f), {
+            time, frame: f, mode: options.mode || 'raster', width: w, height: h,
+            samples: number('samples', 2), maxBounces: number('bounces', 4), toneMapping: options.tone || 'agx',
+          });
+          if (typeof sceneModule?.applyOverlay === 'function') sceneModule.applyOverlay(result.rgb, result.width, result.height, { time, frame: f, frames, fps });
+          rgbFrames.push(result.rgb);
+          width = result.width; height = result.height;
+        }
       }
     } else {
       const files = readdirSync(inputPath).filter(f => f.endsWith('.png')).sort();
@@ -278,7 +324,21 @@ async function main() {
       if (decoded.some(d => d.width !== width || d.height !== height)) throw new Error('Mixed frame dimensions in sequence');
       rgbFrames = decoded.map(d => d.rgb);
     }
-    let written = out, container = null, encoder = null;
+    // Optional native audio track (WAV file, procedural studio soundtrack, or scene module renderAudio())
+    let audio = null;
+    if (!bool('no-audio') && format === 'mp4') {
+      const audioDuration = rgbFrames.length / fps;
+      if (options.audio) {
+        const { decodeWav } = await import('../audio/wav.js');
+        audio = decodeWav(readFileSync(resolve(options.audio)));
+      } else if (options.soundtrack) {
+        const { renderSoundtrack } = await import('../audio/synth.js');
+        audio = renderSoundtrack({ duration: audioDuration, style: String(options.soundtrack), sampleRate: number('sample-rate', 44100) });
+      } else if (typeof sceneModule?.renderAudio === 'function') {
+        audio = sceneModule.renderAudio({ duration: audioDuration, sampleRate: number('sample-rate', 44100) });
+      }
+    }
+    let written = out, container = null, encoder = null, hasAudio = false;
     if (options.encoder === 'ffmpeg' && format === 'mp4') {
       const pattern = isScene ? null : `${inputPath}/frame-%05d.png`;
       if (!pattern) throw new Error('--encoder ffmpeg needs a PNG frame directory input');
@@ -286,8 +346,11 @@ async function main() {
       if (!result.ok) throw new Error(`ffmpeg encode failed: ${result.reason}`);
       container = 'mp4-h264'; encoder = 'ffmpeg (bit-exact flags)';
     } else {
-      const result = encodeVideo(rgbFrames, { format, fps, width, height, quality: number('quality', 82), encoder: options.encoder === 'h264' ? 'h264' : 'native', qp: number('qp', 26) });
-      encoder = result.encoder; container = result.container;
+      const result = encodeVideo(rgbFrames, {
+        format, fps, width, height, quality: number('quality', 82),
+        encoder: options.encoder === 'h264' ? 'h264' : 'native', qp: number('qp', 26), audio,
+      });
+      encoder = result.encoder; container = result.container; hasAudio = Boolean(result.hasAudio);
       if (format === 'png') {
         const dir = out;
         mkdirSync(dir, { recursive: true });
@@ -299,11 +362,78 @@ async function main() {
     }
     const data = format === 'png' ? null : readFileSync(written);
     console.log(JSON.stringify({
-      ok: true, output: written, format, container, encoder, fps,
+      ok: true, output: written, format, container, encoder, hasAudio, fps,
       frames: rgbFrames.length, width, height,
       bytes: data ? data.length : null,
       sha256: data ? createHash('sha256').update(data).digest('hex') : null,
-      containerValid: data && (container === 'mp4-mjpeg' || container === 'mp4-h264') ? inspectMp4(data).valid : undefined,
+      containerValid: data && container && container.startsWith('mp4-') ? inspectMp4(data).valid : undefined,
+    }, null, 2));
+    return;
+  }
+  if (command === 'template') {
+    const { listTemplates, createTemplate } = await import('../templates/packs.js');
+    const { renderStill } = await import('../render/engine.js');
+    const { encodeVideo, inspectMp4 } = await import('../render/encoders.js');
+    const { createHash } = await import('node:crypto');
+    if (bool('list') || !positional[0]) {
+      console.log(JSON.stringify({ templates: listTemplates() }, null, 2));
+      return;
+    }
+    const templateId = positional[0];
+    const template = createTemplate(templateId, {
+      brand: options.brand || 'GODLY',
+      headline: options.headline,
+      tagline: options.tagline,
+      subtitle: options.subtitle,
+      words: options.words ? String(options.words).split(',').map(s => s.trim()).filter(Boolean) : undefined,
+      duration: options.duration ? Number(options.duration) : undefined,
+    });
+    const fps = number('fps', 24);
+    const width = number('width', 640);
+    const height = number('height', 360);
+    const mode = options.mode || 'raster';
+    const format = options.format || 'mp4';
+    const encoderOpt = options.encoder || (format === 'mp4' ? 'h264' : 'native');
+    const frames = number('frames', Math.round(fps * template.duration));
+    const out = resolve(options.out || `out/${templateId}.${format}`);
+    mkdirSync(dirname(out), { recursive: true });
+    const rgbFrames = [];
+    for (let f = 0; f < frames; f++) {
+      const time = f / fps;
+      const result = renderStill(template.createScene({ time, frame: f }), {
+        time, frame: f, mode, width, height,
+        samples: number('samples', 4), maxBounces: number('bounces', 4), toneMapping: options.tone || 'agx',
+      });
+      template.applyOverlay(result.rgb, width, height, { time, frame: f, frames, fps });
+      rgbFrames.push(result.rgb);
+    }
+    let audio = null;
+    if (!bool('no-audio') && format === 'mp4') {
+      if (options.audio) {
+        const { decodeWav } = await import('../audio/wav.js');
+        audio = decodeWav(readFileSync(resolve(options.audio)));
+      } else {
+        audio = template.renderAudio({ sampleRate: number('sample-rate', 44100) });
+      }
+    }
+    const encoded = encodeVideo(rgbFrames, {
+      format, fps, width, height, quality: number('quality', 84),
+      encoder: encoderOpt === 'h264' ? 'h264' : 'native', qp: number('qp', 24), audio,
+    });
+    if (format === 'png') {
+      mkdirSync(out, { recursive: true });
+      encoded.pngFrames.forEach((bytes, i) => writeFileSync(`${out}/frame-${String(i).padStart(5, '0')}.png`, bytes));
+    } else {
+      writeFileSync(out, encoded.data);
+    }
+    const data = format === 'png' ? null : readFileSync(out);
+    console.log(JSON.stringify({
+      ok: true, template: templateId, output: out, format,
+      container: encoded.container, encoder: encoded.encoder, hasAudio: Boolean(encoded.hasAudio),
+      fps, frames, width, height,
+      bytes: data ? data.length : null,
+      sha256: data ? createHash('sha256').update(data).digest('hex') : null,
+      containerValid: data && encoded.container?.startsWith('mp4-') ? inspectMp4(data).valid : undefined,
     }, null, 2));
     return;
   }

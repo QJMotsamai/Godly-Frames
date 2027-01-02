@@ -1,18 +1,15 @@
 /**
- * Deterministic MP4 muxer for Godly Frames.
+ * Deterministic MP4 muxer for Godly Frames (video + optional native FLAC audio).
  *
- * Packages JPEG frames (from encodeJpeg) into a standards-compliant ISO
- * Base File Format container with a Motion-JPEG video track. No FFmpeg,
- * no native code, no timestamps: creation/modification times are zero and
- * every box is written in fixed order, so the same frames always produce
- * byte-identical bytes — the container-level half of the "same input,
- * same frames, same output" contract.
+ * Packages JPEG frames (muxMp4) or H.264/AVC NAL frames (muxMp4Avc) into a
+ * standards-compliant ISO Base File Format container. Optionally muxes a
+ * lossless ISO BMFF FLAC (`fLaC` + `dfLa`) stereo audio track natively with
+ * zero FFmpeg and zero external dependencies.
  *
- * Plays in FFmpeg, VLC and QuickTime-based players. `muxMp4Avc` below
- * muxes H.264/AVC samples from the dependency-free encoder in h264.js
- * (see `godly video --encoder h264`); FFmpeg remains an optional
- * bit-exact master path.
+ * Determinism: creation/modification times are zero and every box is written
+ * in fixed order, so identical inputs always produce byte-identical output.
  */
+import { encodeFlacForMp4 } from '../audio/flac.js';
 
 /** Build an ISO-BMFF box: 4-byte big-endian size, type, payload. */
 function box(type, ...payloads) {
@@ -39,7 +36,7 @@ const IDENTITY_MATRIX = Buffer.concat([
   u32(0), u32(0), u32(0x40000000),
 ]);
 
-function mvhd(durationMs) {
+function mvhd(durationMs, nextTrackId = 2) {
   return fullBox('mvhd', 0, 0,
     u32(0), u32(0),             // creation, modification time (zero: deterministic)
     u32(1000), u32(durationMs), // movie timescale, duration (ms)
@@ -48,19 +45,19 @@ function mvhd(durationMs) {
     Buffer.alloc(10),           // reserved
     IDENTITY_MATRIX,
     Buffer.alloc(24),           // pre_defined
-    u32(2),                     // next_track_ID
+    u32(nextTrackId),           // next_track_ID
   );
 }
 
-function tkhd(trackDurationMs, width, height) {
+function tkhd(trackDurationMs, width, height, { trackId = 1, volume = 0 } = {}) {
   return fullBox('tkhd', 0, 3,  // flags: enabled | in_movie
     u32(0), u32(0),             // creation, modification
-    u32(1),                     // track_ID
+    u32(trackId),               // track_ID
     u32(0),                     // reserved
     u32(trackDurationMs),
     Buffer.alloc(8),            // reserved
     u16(0), u16(0),             // layer, alternate_group
-    u16(0),                     // volume (video track)
+    u16(volume),                // volume (0 for video, 0x0100 for audio)
     u16(0),                     // reserved
     IDENTITY_MATRIX,
     u32(Math.round(width * 65536)), u32(Math.round(height * 65536)), // 16.16 fixed point
@@ -75,14 +72,15 @@ function mdhd(mediaDuration, timescale) {
   );
 }
 
-function hdlr() {
+function hdlr(handlerType = 'vide', name = 'VideoHandler') {
   return fullBox('hdlr', 0, 0,
-    u32(0), Buffer.from('vide', 'ascii'),
-    Buffer.alloc(12), Buffer.from('VideoHandler\0', 'ascii'),
+    u32(0), Buffer.from(handlerType, 'ascii'),
+    Buffer.alloc(12), Buffer.from(`${name}\0`, 'ascii'),
   );
 }
 
 function vmhd() { return fullBox('vmhd', 0, 1, u16(0), u16(0), u16(0), u16(0)); }
+function smhd() { return fullBox('smhd', 0, 0, u16(0), u16(0)); }
 
 function dinf() {
   const url = fullBox('url ', 0, 1); // self-contained
@@ -107,13 +105,64 @@ function jpegSampleEntry(width, height) {
   );
 }
 
+/** AudioSampleEntry for an ISO-BMFF FLAC track ('fLaC' fourcc + 'dfLa' config box). */
+function flacSampleEntry({ sampleRate, channels, bitsPerSample = 16, streamInfo }) {
+  const dfLa = fullBox('dfLa', 0, 0, Buffer.from([0x80, 0x00, 0x00, 34]), streamInfo);
+  return box('fLaC',
+    Buffer.alloc(6), u16(1),          // reserved, data_reference_index
+    Buffer.alloc(8),                  // reserved[2]
+    u16(channels),                    // channelcount
+    u16(bitsPerSample),               // samplesize
+    u16(0), u16(0),                   // pre_defined, reserved
+    u32((sampleRate << 16) >>> 0),    // samplerate (16.16 fixed point)
+    dfLa,
+  );
+}
+
+/** Prepare optional audio track specification from raw PCM or pre-encoded FLAC. */
+function prepareAudioTrack(audio) {
+  if (!audio) return null;
+  const flac = audio.frames && audio.streamInfo
+    ? audio
+    : encodeFlacForMp4(audio.pcm, {
+        sampleRate: audio.sampleRate || 44100,
+        channels: audio.channels || 2,
+        blockSize: audio.blockSize || 4096,
+      });
+  // Run-length encode stts from per-frame sampleCounts
+  const runs = [];
+  for (const count of flac.sampleCounts) {
+    if (runs.length && runs[runs.length - 1].delta === count) runs[runs.length - 1].count++;
+    else runs.push({ count: 1, delta: count });
+  }
+  const sttsBody = Buffer.concat(runs.map(r => Buffer.concat([u32(r.count), u32(r.delta)])));
+  const stts = fullBox('stts', 0, 0, u32(runs.length), sttsBody);
+  const frameSizes = flac.frames.map(f => f.length);
+  const n = frameSizes.length;
+  const durationMs = Math.round((flac.totalSamples / flac.sampleRate) * 1000);
+  const sampleEntry = flacSampleEntry(flac);
+
+  const buildTrak = stco => {
+    const stsd = fullBox('stsd', 0, 0, u32(1), sampleEntry);
+    const stsc = fullBox('stsc', 0, 0, u32(1), u32(1), u32(1), u32(1));
+    const stsz = fullBox('stsz', 0, 0, u32(0), u32(n), Buffer.concat(frameSizes.map(s => u32(s))));
+    const stbl = box('stbl', stsd, stts, stsc, stsz, stco);
+    const minf = box('minf', smhd(), dinf(), stbl);
+    return box('trak',
+      tkhd(durationMs, 0, 0, { trackId: 2, volume: 0x0100 }),
+      box('mdia', mdhd(flac.totalSamples, flac.sampleRate), hdlr('soun', 'SoundHandler'), minf));
+  };
+
+  return { frames: flac.frames, frameSizes, n, durationMs, buildTrak };
+}
+
 /**
- * Mux JPEG frames into a deterministic MP4.
+ * Mux JPEG frames (+ optional native FLAC audio) into a deterministic MP4.
  * @param {Buffer[]} jpegs one baseline JPEG per frame
- * @param {object} options { width, height, fps }
+ * @param {object} options { width, height, fps, audio }
  * @returns {Buffer} mp4 file bytes
  */
-export function muxMp4(jpegs, { width, height, fps = 30 } = {}) {
+export function muxMp4(jpegs, { width, height, fps = 30, audio = null } = {}) {
   if (!Array.isArray(jpegs) || jpegs.length === 0) throw new Error('muxMp4: supply at least one JPEG frame');
   if (!Number.isFinite(fps) || fps <= 0) throw new Error(`muxMp4: fps must be positive, got ${fps}`);
   if (!width || !height) throw new Error('muxMp4: width and height are required');
@@ -123,38 +172,52 @@ export function muxMp4(jpegs, { width, height, fps = 30 } = {}) {
   const n = frameSizes.length;
   const mediaDuration = delta * n;
   const trackDurationMs = Math.round((mediaDuration / timescale) * 1000);
+  const audioTrack = prepareAudioTrack(audio);
+  const movieDurationMs = audioTrack ? Math.max(trackDurationMs, audioTrack.durationMs) : trackDurationMs;
 
   const ftyp = box('ftyp',
     Buffer.from('isom', 'ascii'), u32(0x200),
     Buffer.from('isom', 'ascii'), Buffer.from('iso2', 'ascii'), Buffer.from('mp41', 'ascii'),
   );
 
-  const buildMoov = stco => {
+  const buildMoov = (videoStco, audioStco) => {
     const stsd = fullBox('stsd', 0, 0, u32(1), jpegSampleEntry(width, height));
     const stts = fullBox('stts', 0, 0, u32(1), u32(n), u32(delta));
-    const stsc = fullBox('stsc', 0, 0, u32(1), u32(1), u32(1), u32(1)); // one sample per chunk
-    const stsz = fullBox('stsz', 0, 0, u32(0), u32(n),
-      Buffer.concat(frameSizes.map(s => u32(s))));
-    const stbl = box('stbl', stsd, stts, stsc, stsz, stco);
+    const stsc = fullBox('stsc', 0, 0, u32(1), u32(1), u32(1), u32(1));
+    const stsz = fullBox('stsz', 0, 0, u32(0), u32(n), Buffer.concat(frameSizes.map(s => u32(s))));
+    const stbl = box('stbl', stsd, stts, stsc, stsz, videoStco);
     const minf = box('minf', vmhd(), dinf(), stbl);
-    const trak = box('trak', tkhd(trackDurationMs, width, height),
-      box('mdia', mdhd(mediaDuration, timescale), hdlr(), minf));
-    return box('moov', mvhd(trackDurationMs), trak);
+    const vTrak = box('trak', tkhd(trackDurationMs, width, height),
+      box('mdia', mdhd(mediaDuration, timescale), hdlr('vide', 'VideoHandler'), minf));
+    if (!audioTrack) return box('moov', mvhd(movieDurationMs, 2), vTrak);
+    return box('moov', mvhd(movieDurationMs, 3), vTrak, audioTrack.buildTrak(audioStco));
   };
 
-  // Two-pass layout: build moov once with zero offsets to fix its size,
-  // then rebuild with the real chunk offsets (identical byte length).
-  const moovSized = buildMoov(fullBox('stco', 0, 0, u32(n), Buffer.alloc(n * 4)));
+  const moovSized = buildMoov(
+    fullBox('stco', 0, 0, u32(n), Buffer.alloc(n * 4)),
+    audioTrack ? fullBox('stco', 0, 0, u32(audioTrack.n), Buffer.alloc(audioTrack.n * 4)) : null,
+  );
   const mdatStart = ftyp.length + moovSized.length + 8;
-  const offsets = Buffer.alloc(n * 4);
+  const videoOffsets = Buffer.alloc(n * 4);
   let cursor = mdatStart;
-  for (let i = 0; i < n; i++) { offsets.writeUInt32BE(cursor, i * 4); cursor += frameSizes[i]; }
-  const moov = buildMoov(fullBox('stco', 0, 0, u32(n), offsets));
+  for (let i = 0; i < n; i++) { videoOffsets.writeUInt32BE(cursor, i * 4); cursor += frameSizes[i]; }
+  let audioOffsets = null;
+  if (audioTrack) {
+    audioOffsets = Buffer.alloc(audioTrack.n * 4);
+    for (let i = 0; i < audioTrack.n; i++) {
+      audioOffsets.writeUInt32BE(cursor, i * 4);
+      cursor += audioTrack.frameSizes[i];
+    }
+  }
+  const moov = buildMoov(
+    fullBox('stco', 0, 0, u32(n), videoOffsets),
+    audioTrack ? fullBox('stco', 0, 0, u32(audioTrack.n), audioOffsets) : null,
+  );
   if (moov.length !== moovSized.length) {
     throw new Error('muxMp4: internal size mismatch while patching chunk offsets');
   }
 
-  const mdat = box('mdat', ...jpegs);
+  const mdat = audioTrack ? box('mdat', ...jpegs, ...audioTrack.frames) : box('mdat', ...jpegs);
   return Buffer.concat([ftyp, moov, mdat]);
 }
 
@@ -162,11 +225,10 @@ export function muxMp4(jpegs, { width, height, fps = 30 } = {}) {
 function avcCBox(sps, pps) {
   if (!sps || sps.length < 4 || (sps[0] & 0x1f) !== 7) throw new Error('muxMp4Avc: sps must be an SPS NAL unit (type 7)');
   if (!pps || pps.length < 2 || (pps[0] & 0x1f) !== 8) throw new Error('muxMp4Avc: pps must be a PPS NAL unit (type 8)');
-  // avcC stores complete NAL units, header byte included (as in Annex B).
   return box('avcC',
-    Buffer.from([1, sps[1], sps[2], sps[3], 0xff, 0xe1]), // v1, profile/compat/level, lenSizeMinusOne=3, 1 SPS
+    Buffer.from([1, sps[1], sps[2], sps[3], 0xff, 0xe1]),
     u16(sps.length), Buffer.from(sps),
-    Buffer.from([1]), // 1 PPS
+    Buffer.from([1]),
     u16(pps.length), Buffer.from(pps));
 }
 
@@ -177,13 +239,13 @@ function avcSampleEntry(width, height, sps, pps) {
   compressor[0] = name.length;
   Buffer.from(name, 'ascii').copy(compressor, 1);
   return box('avc1',
-    Buffer.alloc(6), u16(1),          // reserved, data_reference_index
-    u16(0), u16(0), u32(0), u32(0), u32(0), // pre_defined, reserved, pre_defined[3]
+    Buffer.alloc(6), u16(1),
+    u16(0), u16(0), u32(0), u32(0), u32(0),
     u16(width), u16(height),
-    u32(0x00480000), u32(0x00480000), // 72 dpi
-    u32(0), u16(1),                   // reserved, frame_count
+    u32(0x00480000), u32(0x00480000),
+    u32(0), u16(1),
     compressor,
-    u16(0x0018), u16(0xffff),         // depth 24, pre_defined -1
+    u16(0x0018), u16(0xffff),
     avcCBox(sps, pps));
 }
 
@@ -195,14 +257,13 @@ function stripStartCode(nal) {
 }
 
 /**
- * Mux H.264 frames (e.g. from encodeH264 in h264.js) into a deterministic
- * MP4 with an 'avc1' video track. Every sample is length-prefixed NALs;
- * every frame is a keyframe (stss lists all samples).
+ * Mux H.264 frames (+ optional native FLAC audio) into a deterministic MP4
+ * with an 'avc1' video track and optional 'fLaC' audio track.
  * @param {(Buffer|Buffer[])[]} nalFrames one NAL per frame, or NAL arrays
- * @param {object} options { sps, pps, width, height, fps = 30 }
+ * @param {object} options { sps, pps, width, height, fps = 30, audio = null }
  * @returns {Buffer} mp4 file bytes
  */
-export function muxMp4Avc(nalFrames, { sps, pps, width, height, fps = 30 } = {}) {
+export function muxMp4Avc(nalFrames, { sps, pps, width, height, fps = 30, audio = null } = {}) {
   if (!Array.isArray(nalFrames) || nalFrames.length === 0) throw new Error('muxMp4Avc: supply at least one frame');
   if (!Number.isFinite(fps) || fps <= 0) throw new Error(`muxMp4Avc: fps must be positive, got ${fps}`);
   if (!width || !height) throw new Error('muxMp4Avc: width and height are required');
@@ -217,6 +278,8 @@ export function muxMp4Avc(nalFrames, { sps, pps, width, height, fps = 30 } = {})
   const n = frameSizes.length;
   const mediaDuration = delta * n;
   const trackDurationMs = Math.round((mediaDuration / timescale) * 1000);
+  const audioTrack = prepareAudioTrack(audio);
+  const movieDurationMs = audioTrack ? Math.max(trackDurationMs, audioTrack.durationMs) : trackDurationMs;
 
   const ftyp = box('ftyp',
     Buffer.from('isom', 'ascii'), u32(0x200),
@@ -224,33 +287,48 @@ export function muxMp4Avc(nalFrames, { sps, pps, width, height, fps = 30 } = {})
     Buffer.from('avc1', 'ascii'), Buffer.from('mp41', 'ascii'),
   );
 
-  const sampleEntry = avcSampleEntry(width, height, sps, pps); // validates sps/pps
-  const buildMoov = stco => {
+  const sampleEntry = avcSampleEntry(width, height, sps, pps);
+  const buildMoov = (videoStco, audioStco) => {
     const stsd = fullBox('stsd', 0, 0, u32(1), sampleEntry);
     const stts = fullBox('stts', 0, 0, u32(1), u32(n), u32(delta));
     const stsc = fullBox('stsc', 0, 0, u32(1), u32(1), u32(1), u32(1));
     const stsz = fullBox('stsz', 0, 0, u32(0), u32(n), Buffer.concat(frameSizes.map(s => u32(s))));
     const syncSamples = Buffer.alloc(n * 4);
     for (let i = 0; i < n; i++) syncSamples.writeUInt32BE(i + 1, i * 4);
-    const stss = fullBox('stss', 0, 0, u32(n), syncSamples); // every sample is an IDR keyframe
-    const stbl = box('stbl', stsd, stts, stsc, stsz, stss, stco);
+    const stss = fullBox('stss', 0, 0, u32(n), syncSamples);
+    const stbl = box('stbl', stsd, stts, stsc, stsz, stss, videoStco);
     const minf = box('minf', vmhd(), dinf(), stbl);
-    const trak = box('trak', tkhd(trackDurationMs, width, height),
-      box('mdia', mdhd(mediaDuration, timescale), hdlr(), minf));
-    return box('moov', mvhd(trackDurationMs), trak);
+    const vTrak = box('trak', tkhd(trackDurationMs, width, height),
+      box('mdia', mdhd(mediaDuration, timescale), hdlr('vide', 'VideoHandler'), minf));
+    if (!audioTrack) return box('moov', mvhd(movieDurationMs, 2), vTrak);
+    return box('moov', mvhd(movieDurationMs, 3), vTrak, audioTrack.buildTrak(audioStco));
   };
 
-  const moovSized = buildMoov(fullBox('stco', 0, 0, u32(n), Buffer.alloc(n * 4)));
+  const moovSized = buildMoov(
+    fullBox('stco', 0, 0, u32(n), Buffer.alloc(n * 4)),
+    audioTrack ? fullBox('stco', 0, 0, u32(audioTrack.n), Buffer.alloc(audioTrack.n * 4)) : null,
+  );
   const mdatStart = ftyp.length + moovSized.length + 8;
-  const offsets = Buffer.alloc(n * 4);
+  const videoOffsets = Buffer.alloc(n * 4);
   let cursor = mdatStart;
-  for (let i = 0; i < n; i++) { offsets.writeUInt32BE(cursor, i * 4); cursor += frameSizes[i]; }
-  const moov = buildMoov(fullBox('stco', 0, 0, u32(n), offsets));
+  for (let i = 0; i < n; i++) { videoOffsets.writeUInt32BE(cursor, i * 4); cursor += frameSizes[i]; }
+  let audioOffsets = null;
+  if (audioTrack) {
+    audioOffsets = Buffer.alloc(audioTrack.n * 4);
+    for (let i = 0; i < audioTrack.n; i++) {
+      audioOffsets.writeUInt32BE(cursor, i * 4);
+      cursor += audioTrack.frameSizes[i];
+    }
+  }
+  const moov = buildMoov(
+    fullBox('stco', 0, 0, u32(n), videoOffsets),
+    audioTrack ? fullBox('stco', 0, 0, u32(audioTrack.n), audioOffsets) : null,
+  );
   if (moov.length !== moovSized.length) {
     throw new Error('muxMp4Avc: internal size mismatch while patching chunk offsets');
   }
 
-  const mdat = box('mdat', ...samples);
+  const mdat = audioTrack ? box('mdat', ...samples, ...audioTrack.frames) : box('mdat', ...samples);
   return Buffer.concat([ftyp, moov, mdat]);
 }
 
