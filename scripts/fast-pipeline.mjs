@@ -250,6 +250,110 @@ async function encode(opts) {
   }, null, 2));
 }
 
+async function renderPiped({ url, width, height, scale, fps, startFrame, endFrame, out, audio, crf, preset, codec, workers }) {
+  const { chromium } = await import('playwright');
+  const ffmpegBin = findFfmpeg();
+  const outPath = resolve(out);
+  mkdirSync(dirname(outPath), { recursive: true });
+  const frames = Math.max(1, endFrame - startFrame);
+
+  const execPath = firstExisting(
+    process.env.GODLY_BROWSER_PATH,
+    process.env.CHROME_PATH,
+    process.env.PUPPETEER_EXECUTABLE_PATH,
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/google-chrome',
+  );
+  const launchOpts = {
+    args: [
+      '--no-sandbox', '--disable-dev-shm-usage',
+      '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+      '--font-render-hinting=none',
+    ],
+  };
+  if (execPath) launchOpts.executablePath = execPath;
+  else launchOpts.channel = 'chromium-headless-shell';
+
+  const hasAudio = audio && audio !== true;
+  const ffArgs = [
+    '-y', '-hide_banner', '-loglevel', 'error',
+    '-f', 'image2pipe', '-vcodec', 'mjpeg', '-framerate', String(fps), '-i', 'pipe:0',
+  ];
+  if (hasAudio) ffArgs.push('-i', resolve(audio));
+  ffArgs.push('-vf', `scale=${width}:${height}:flags=lanczos`);
+  if (hasAudio) ffArgs.push('-map', '0:v', '-map', '1:a', '-c:a', 'aac', '-b:a', '192k', '-shortest');
+  if (codec === 'av1') ffArgs.push('-c:v', 'libsvtav1', '-preset', '6', '-crf', String(crf || 20));
+  else ffArgs.push('-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', String(crf || 16), '-preset', preset || 'veryfast', '-tune', 'animation');
+  ffArgs.push('-threads', '0', '-movflags', '+faststart', outPath);
+
+  const ff = spawn(ffmpegBin, ffArgs, { stdio: ['pipe', 'pipe', 'pipe'] });
+  let ffErr = '';
+  ff.stderr.on('data', d => { ffErr += d; });
+  const ffDone = new Promise((res, rej) => {
+    ff.on('error', rej);
+    ff.on('close', code => code === 0 ? res() : rej(new Error(`ffmpeg pipe exited ${code}:\n${ffErr.slice(-2000)}`)));
+  });
+
+  const writeFrame = buf => new Promise(res => {
+    if (ff.stdin.write(buf)) res();
+    else ff.stdin.once('drain', res);
+  });
+
+  const browser = await chromium.launch(launchOpts);
+  try {
+    const pageCount = Math.max(1, Math.min(4, Number(workers || 2)));
+    const slots = [];
+    for (let i = 0; i < pageCount; i++) {
+      const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: 'reduce' });
+      const page = await ctx.newPage();
+      const cdp = await ctx.newCDPSession(page);
+      await page.goto(url, { waitUntil: 'networkidle' });
+      await page.evaluate(async () => {
+        if (window.__godly && typeof window.__godly.ready === 'function') await window.__godly.ready();
+        else if (document.fonts && document.fonts.ready) await document.fonts.ready;
+      });
+      slots.push({ ctx, page, cdp });
+    }
+
+    const t0 = Date.now();
+    for (let batchStart = startFrame; batchStart < endFrame; batchStart += pageCount) {
+      const batch = [];
+      for (let i = 0; i < pageCount && batchStart + i < endFrame; i++) {
+        const frame = batchStart + i;
+        const slot = slots[i];
+        batch.push((async () => {
+          const seconds = frame / fps;
+          await slot.page.evaluate(async (s) => {
+            if (window.__godly && typeof window.__godly.seek === 'function') await window.__godly.seek(s);
+            else if (typeof window.godlySeek === 'function') await window.godlySeek(s);
+            else if (typeof window.frame === 'function') await window.frame(s);
+          }, seconds);
+          const { data } = await slot.cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 95 });
+          return Buffer.from(data, 'base64');
+        })());
+      }
+      const bufs = await Promise.all(batch);
+      for (const b of bufs) await writeFrame(b);
+      if ((batchStart - startFrame) % 60 < pageCount) {
+        const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
+        console.log(`pipe: frame ${Math.min(endFrame, batchStart + pageCount)}/${endFrame} (${elapsed}s)`);
+      }
+    }
+
+    ff.stdin.end();
+    await ffDone;
+    for (const s of slots) await s.ctx.close();
+  } finally {
+    await browser.close();
+  }
+
+  console.log(JSON.stringify({
+    ok: true, mode: 'cdp-jpeg-pipe', out: outPath, frames, width, height, fps, scale,
+    bytes: statSync(outPath).size,
+  }, null, 2));
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.worker !== undefined) {
@@ -284,6 +388,13 @@ async function main() {
   const { server, port } = await serveRoot(REPO_ROOT, composition);
   try {
     const url = `http://127.0.0.1:${port}/__composition__.html`;
+    if (opts.pipe) {
+      await renderPiped({
+        url, width, height, scale, fps, startFrame, endFrame,
+        out: opts.out, audio: opts.audio, crf: opts.crf, preset: opts.preset, codec: opts.codec, workers,
+      });
+      return;
+    }
     const chunk = Math.ceil(frames / workers);
     const jobs = [];
     for (let w = 0; w < workers; w++) {

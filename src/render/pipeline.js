@@ -160,6 +160,7 @@ export function buildComposition(project, {
   scale = 1,
   workers,
   shard = '1/1',
+  pipe = true,
   includeAudio = true,
   assetBaseUrl = '',
   uploadsDir = DEFAULT_UPLOADS_DIR,
@@ -220,6 +221,7 @@ export function buildComposition(project, {
         '--workers', String(workers || Math.min(4, probe.cores)),
         '--out', outPath,
       ];
+      if (pipe) args.push('--pipe');
       // Mux full audio only on single-shard renders; multi-shard renders mux audio in `godly concat`
       if (wavPath && shardWindow.total === 1) args.push('--audio', wavPath);
       const run = spawnSync(process.execPath, args, { encoding: 'utf8', timeout: 600000 });

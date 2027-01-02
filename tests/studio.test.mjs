@@ -89,6 +89,36 @@ test('Compiler emits V2 overlays, Google Fonts, GSAP/Lottie/3D adapters, and dis
   assert.ok(html.includes('3d-flip'));
   assert.ok(html.includes('glitch-cut'));
   assert.ok(html.includes('--sheen-x'));
+  assert.ok(html.includes('gf-fit-box'));
+
+  // Stress-test ALL 50 blocks with hostile long copy & XSS payloads across 16:9, 9:16, and 1:1
+  for (const [w, h] of [[1920, 1080], [1080, 1920], [1080, 1080]]) {
+    const stressProj = {
+      id: `stress-${w}x${h}`,
+      name: 'Hostile 50-Block Stress Test',
+      width: w, height: h, fps: 60,
+      soundtrack: 'none',
+      captionsEnabled: false,
+      clips: BLOCK_CATALOG.map((b, i) => ({
+        id: `s-${i}`,
+        blockId: b.id,
+        duration: 2,
+        transition: 'whip-pan',
+        props: Object.fromEntries(
+          Object.entries(b.defaultProps || {}).map(([k, v]) =>
+            typeof v === 'string' && !v.startsWith('/assets/')
+              ? [k, `${v} <script>alert(1)</script> SupercalifragilisticUltraLongUnbrokenEnterpriseCopy2027`]
+              : [k, v]
+          )
+        ),
+      })),
+    };
+    const stressHtml = compileCompositionHtml(stressProj);
+    assert.ok(!stressHtml.includes('<script>alert(1)</script>'), 'raw script tags in props must be escaped');
+    const lint = lintComposition(stressHtml);
+    const errors = (lint.issues || []).filter(i => i.severity === 'error');
+    assert.equal(errors.length, 0, `50-block stress test (${w}x${h}) must pass godly lint with 0 errors`);
+  }
 
   const shards = [1, 2, 3, 4].map(k => computeShardWindow(360, `${k}/4`));
   assert.equal(shards[0].startFrame, 0);

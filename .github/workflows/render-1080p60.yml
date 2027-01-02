@@ -1,4 +1,4 @@
-name: Distributed 1080p60 Render & Verification
+name: Distributed 1080p60 Render & 50-Block QA
 
 on:
   workflow_dispatch:
@@ -17,6 +17,7 @@ on:
       - 'src/blocks/**'
       - 'src/render/pipeline.js'
       - 'scripts/fast-pipeline.mjs'
+      - 'scripts/qa-50-blocks.mjs'
       - 'Dockerfile'
 
 jobs:
@@ -30,8 +31,37 @@ jobs:
           node-version: '22'
       - run: npm test
 
+  qa-50-blocks:
+    name: Audit All 50 Blocks (16:9 + 9:16 Hostile-Copy Overflow QA)
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore cached Playwright & Chromium
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            ~/.cache/ms-playwright
+          key: godly-pw-v1-${{ runner.os }}-node22
+      - name: Install Playwright Chromium (cache miss only)
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: |
+          npm install --no-save playwright
+          npx playwright install chromium
+      - name: Stress-test all 50 blocks for zero JS errors & zero overflow
+        run: node scripts/qa-50-blocks.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-50-blocks-report
+          path: out/qa-50-blocks
+
   render-shard:
-    name: Render Shard ${{ matrix.shard }}/4 (1080p60)
+    name: Render Shard ${{ matrix.shard }}/4 (1080p60 Fast Pipe)
     needs: unit-tests
     runs-on: ubuntu-latest
     strategy:
@@ -43,19 +73,32 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install FFmpeg & Playwright Chromium
+      - name: Restore cached Playwright & Chromium
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            ~/.cache/ms-playwright
+          key: godly-pw-v1-${{ runner.os }}-node22
+      - name: Ensure FFmpeg & Playwright Chromium
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg fonts-inter fonts-dejavu-core
-          npm install --no-save playwright
-          npx playwright install chromium
-      - name: Render shard ${{ matrix.shard }}/4
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          if [ ! -d node_modules/playwright ]; then
+            npm install --no-save playwright
+          fi
+          if [ ! -d ~/.cache/ms-playwright ]; then
+            npx playwright install chromium
+          fi
+      - name: Render shard ${{ matrix.shard }}/4 (direct CDP JPEG-to-FFmpeg pipe)
         env:
           PRESET: ${{ inputs.preset || 'saas-launch-1080p' }}
           FPS: ${{ inputs.fps || '60' }}
         run: |
           node src/cli/godly.mjs build "$PRESET" \
-            --width 1920 --height 1080 --fps "$FPS" --scale 1 \
+            --width 1920 --height 1080 --fps "$FPS" --scale 1 --workers 2 \
             --shard "${{ matrix.shard }}/4" \
             --out "out/shard-${{ matrix.shard }}.mp4"
           ls -lh out/
@@ -68,7 +111,7 @@ jobs:
             out/shard-${{ matrix.shard }}.html
 
   concat-and-verify:
-    name: Stitch Shards (`godly concat`) & Verify 1080p60 MP4
+    name: Stitch Shards (`godly concat`) & Visual Contact Sheet
     needs: render-shard
     runs-on: ubuntu-latest
     steps:
@@ -76,7 +119,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Ensure FFmpeg
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
       - uses: actions/download-artifact@v4
         with:
           path: out/shards

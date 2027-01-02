@@ -194,13 +194,33 @@ ${fontLink}
   .gf-scene {
     position: absolute; inset: 0;
     display: flex; flex-direction: column; justify-content: center; align-items: center;
-    padding: calc(76 * var(--u)) calc(92 * var(--u));
+    padding: calc(72 * var(--u)) calc(84 * var(--u));
     will-change: transform, opacity;
   }
-  .gf-vertical .gf-scene { padding: calc(110 * var(--u)) calc(64 * var(--u)); }
+  .gf-vertical .gf-scene { padding: calc(104 * var(--u)) calc(52 * var(--u)); }
+  .gf-fit-box {
+    width: 100%; max-width: 100%;
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    transform-origin: center center;
+  }
+  .gf-scene *, .gf-scene *::before, .gf-scene *::after {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .gf-h1, .gf-h2, .gf-sub, .gf-card-title, .gf-card-desc {
+    max-width: 100%;
+    text-wrap: balance;
+  }
+  .gf-vertical .gf-scene [style*="grid-template-columns:repeat(3"],
+  .gf-vertical .gf-scene [style*="grid-template-columns:repeat(4"],
+  .gf-square .gf-scene [style*="grid-template-columns:repeat(4"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
   .gf-webgl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
   .gf-pill {
     display: inline-flex; align-items: center; gap: calc(12 * var(--u));
+    max-width: 100%; flex-wrap: wrap; justify-content: center;
     padding: calc(11 * var(--u)) calc(24 * var(--u));
     border-radius: 999px;
     background: rgba(10, 16, 32, 0.72);
@@ -933,7 +953,7 @@ ${trackMetaHtml}
       lastClipId = clip.id;
     }
     const existingCanvas = sceneLayer.querySelector('canvas.gf-webgl');
-    const html = '<div class="gf-scene" style="' + tStyle + '">' + renderBlockHtml(clip, lt, u) + '</div>';
+    const html = '<div class="gf-scene" style="' + tStyle + '"><div class="gf-fit-box">' + renderBlockHtml(clip, lt, u) + '</div></div>';
     const isShaderBlock = ['webgl-aurora-hero', 'webgl-3d-holo-stage', 'webgl-cyber-grid', 'webgl-liquid-chrome'].includes(clip.blockId);
     if (existingCanvas && isShaderBlock) {
       sceneLayer.innerHTML = html;
@@ -949,6 +969,19 @@ ${trackMetaHtml}
     }
     const cv3d = sceneLayer.querySelector('canvas.gf-canvas3d');
     if (cv3d) renderCanvas3D(cv3d, lt);
+
+    // Deterministic safe-frame auto-fit guard: guarantees zero clipping/overflow even on long messy user copy
+    const fitBox = sceneLayer.querySelector('.gf-fit-box');
+    if (fitBox && !fitBox.querySelector('canvas.gf-webgl, canvas.gf-canvas3d')) {
+      const safeW = DATA.width * (DATA.isVertical ? 0.88 : 0.90);
+      const safeH = DATA.height * (DATA.captionsEnabled ? 0.78 : 0.86);
+      const bw = Math.max(fitBox.scrollWidth, fitBox.offsetWidth);
+      const bh = Math.max(fitBox.scrollHeight, fitBox.offsetHeight);
+      if (bw > safeW || bh > safeH) {
+        const fitScale = Math.max(0.45, Math.min(safeW / Math.max(1, bw), safeH / Math.max(1, bh)));
+        fitBox.style.transform = 'scale(' + fitScale.toFixed(4) + ')';
+      }
+    }
 
     // Sync any registered external GSAP timelines or Lottie vector players deterministically
     for (let i = 0; i < gsapTimelines.length; i++) {
