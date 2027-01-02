@@ -1,40 +1,29 @@
-# Presentation assets
+# Presentation Assets & Provenance
 
-The 3D imagery is rendered by the Godly Frames CPU path tracer and rasterizer
-(`scripts/render-frame.mjs`, `scripts/render-showcase.mjs`, variance-guided
-à-trous denoising in `src/render/denoise.js`). The animated explainer uses the
-optional fast composition pipeline `scripts/fast-pipeline.mjs` (Bun + Playwright
-Chromium Headless Shell at `deviceScaleFactor: 2`, parallel frame shards, and
-FFmpeg lanczos downscale + high-quality encoding).
+Every animated WebP, MP4, and still used by the root [`README.md`](../../README.md) is rendered directly from deterministic Godly Frames 3D scene modules under [`examples/`](../../examples/) using the built-in CPU Monte Carlo path tracer (`src/core/pathtracer.js`), à-trous wavelet denoiser (`src/render/denoise.js`), Bloom/Vignette/AgX composer (`src/render/composer.js`), and native MP4 encoder (`src/render/mp4.js`). No stock footage, external 3D renders, GPU, or FFmpeg binary was used.
 
-- `godly-frames-readme-preview.mp4` — 1920×1080, 60 fps, 8-second H.264
-  (`libx264 -pix_fmt yuv420p -crf 16 -preset veryfast -tune animation -movflags +faststart`).
-  Captured at 3840×2160 (2× supersampled) across 2 worker shards, then
-  downscaled with `flags=lanczos`. Explains the repository's actual features
-  (deterministic frames, raster/path parity, replay proofs, artifact and agent
-  APIs) using real path-traced and rasterized stills.
-- `godly-frames-readme-preview.gif` — 960×540, 60 fps looping GIF of the same
-  480 frames, encoded with FFmpeg two-pass `palettegen`/`paletteuse` ordered
-  dithering.
-- `godly-frames-still-portrait.png` — 1280×720, 16 spp + denoise, path-traced
-  procedural portrait (`examples/portrait.mjs`).
-- `godly-frames-still-portrait-raster.png` — 1280×720 rasterizer still of the
-  same scene, demonstrating shared GGX BRDF parity.
-- `godly-frames-still-motion.png` — 960×540, 16 spp + denoise, path-traced
-  procedural motion graphic (`examples/motion-graphic.mjs`).
-- `godly-frames-still-showcase.png` — 1280×720, 12 spp + denoise, path-traced
-  showcase (`examples/showcase.mjs`).
-- `godly-frames-cover.png` and `godly-frames-workflow.png` — 1280×720 posters
-  composed from path-traced panels with `scripts/compose-poster.mjs` and
-  `scripts/build-presentation.mjs`.
-- `godly-frames-explainer.mp4` — separate 18-second, 1920×1080 captioned
-  silent quick-start walkthrough (`examples/repo-explainer.html`), and
-  `godly-frames-explainer.srt` — its subtitles.
+## Path-Traced 3D README Hero & Showcase Reels
 
-Composition source: `examples/repo-fast-explainer.html`. No stock images,
-external footage, or third-party fonts are embedded. Use and redistribution of
-the original Godly Frames material are subject to `LICENSE` (Apache-2.0);
-vendored source code and separately added third-party media retain their own
-terms and notices. See `THIRD_PARTY.md` and `docs/REPOS.md`.
+| Asset (Animated WebP + Native MP4) | Resolution / Frames | Samples / Bounces | Reproducible Scene Source |
+| ---------------------------------- | ------------------- | ----------------- | ------------------------- |
+| `godly-frames-hero.webp` / `.mp4` | 560×315 · 30f @ 10 fps (3.0s loop) | 8 spp · 4 bounces · denoised | [`examples/readme-hero.mjs`](../../examples/readme-hero.mjs) |
+| `godly-frames-showcase-luxury.webp` / `.mp4` | 384×216 · 24f @ 10 fps (2.4s loop) | 6 spp · 4 bounces · denoised | [`examples/showcase-luxury.mjs`](../../examples/showcase-luxury.mjs) |
+| `godly-frames-showcase-orrery.webp` / `.mp4` | 384×216 · 24f @ 10 fps (2.4s loop) | 6 spp · 4 bounces · denoised | [`examples/showcase-orrery.mjs`](../../examples/showcase-orrery.mjs) |
+| `godly-frames-showcase-kinetic.webp` / `.mp4` | 384×216 · 24f @ 10 fps (2.4s loop) | 6 spp · 4 bounces · denoised | [`examples/showcase-kinetic.mjs`](../../examples/showcase-kinetic.mjs) |
+| `godly-frames-showcase-monolith.webp` / `.mp4` | 384×216 · 24f @ 10 fps (2.4s loop) | 6 spp · 4 bounces · denoised | [`examples/showcase-monolith.mjs`](../../examples/showcase-monolith.mjs) |
+| `godly-frames-showcase-terrarium.webp` / `.mp4` | 384×216 · 24f @ 10 fps (2.4s loop) | 6 spp · 4 bounces · denoised | [`examples/showcase-terrarium.mjs`](../../examples/showcase-terrarium.mjs) |
 
-**Contributer: qophe junior motsamai**
+## Reproducing any reel
+
+```bash
+# 1. Render the path-traced PNG frame sequence on CPU
+node scripts/render-readme-animation.mjs \
+  --scene examples/readme-hero.mjs --mode path \
+  --width 560 --height 315 --fps 10 --duration 3 --samples 8 --bounces 4 \
+  --out out/hero-frames
+
+# 2. Encode a browser-playable H.264/AVC MP4 natively (zero FFmpeg)
+node src/cli/godly.mjs video out/hero-frames --fps 10 --format mp4 --encoder h264 --qp 22 --out docs/assets/godly-frames-hero.mp4
+```
+
+Additional legacy presentation assets (`godly-frames-cover.png`, `godly-frames-workflow.png`, `godly-frames-explainer.mp4`, `godly-frames-explainer.srt`, and still studies) are retained in this directory for reference.
