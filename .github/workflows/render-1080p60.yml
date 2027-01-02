@@ -53,13 +53,17 @@ jobs:
         run: |
           npm install --no-save playwright
           npx playwright install chromium
-      - name: Stress-test all 50 blocks for zero JS errors & zero overflow
+      - name: Stress-test all 52 blocks for zero JS errors & zero overflow
         run: node scripts/qa-50-blocks.mjs
+      - name: E2E verify frame-exact <video> B-roll, video audio ducking, bespoke custom-html-scene & godly inspect
+        run: node scripts/qa-v33-upgrades.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: qa-50-blocks-report
-          path: out/qa-50-blocks
+          path: |
+            out/qa-50-blocks
+            out/qa-v33
 
   render-shard:
     name: Render Shard ${{ matrix.shard }}/4 (1080p60 Fast Pipe)

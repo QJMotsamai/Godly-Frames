@@ -717,20 +717,33 @@
       saveProject({ project: proj });
     };
 
-    // Dynamic props fields
+    // Dynamic props fields (with monospace code editors for custom-html-scene & checkbox for booleans)
     const props = clip.props || {};
     for (const [k, v] of Object.entries(props)) {
       const f = document.createElement('div');
       f.className = 'field';
-      const isLong = String(v).length > 56;
-      f.innerHTML = '<label>' + k + '</label>' + (isLong ? '<textarea></textarea>' : '<input>');
-      const ctrl = f.querySelector(isLong ? 'textarea' : 'input');
-      ctrl.value = String(v ?? '');
-      ctrl.onchange = () => {
-        const proj = structuredClone(state.project);
-        proj.clips[selectedClipIdx].props[k] = typeof v === 'number' ? Number(ctrl.value) : ctrl.value;
-        saveProject({ project: proj });
-      };
+      const isCode = k === 'html' || k === 'css' || k === 'script';
+      const isBool = typeof v === 'boolean';
+      const isLong = isCode || String(v).length > 56;
+      if (isBool) {
+        f.innerHTML = '<label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" style="width:auto"' + (v ? ' checked' : '') + '> ' + k + '</label>';
+        const cb = f.querySelector('input');
+        cb.onchange = () => {
+          const proj = structuredClone(state.project);
+          proj.clips[selectedClipIdx].props[k] = Boolean(cb.checked);
+          saveProject({ project: proj });
+        };
+      } else {
+        f.innerHTML = '<label>' + k + (isCode ? ' (live code)' : '') + '</label>' +
+          (isLong ? '<textarea' + (isCode ? ' style="min-height:110px;font-family:var(--mono);font-size:11px"' : '') + '></textarea>' : '<input>');
+        const ctrl = f.querySelector(isLong ? 'textarea' : 'input');
+        ctrl.value = String(v ?? '');
+        ctrl.onchange = () => {
+          const proj = structuredClone(state.project);
+          proj.clips[selectedClipIdx].props[k] = typeof v === 'number' ? Number(ctrl.value) : ctrl.value;
+          saveProject({ project: proj, reloadAudio: k === 'videoUrl' || k === 'videoVolume' || k === 'trimStart' });
+        };
+      }
       box.appendChild(f);
     }
   }

@@ -419,12 +419,77 @@ ${fontLink}
     position: absolute; inset: 0; background: #ffffff; opacity: 0;
     pointer-events: none; z-index: 45;
   }
+  /* Distinct non-glassmorphism Agency Design Systems (Editorial Light Print & Stark Brutalist) */
+  #stage.gf-style-editorial {
+    background: var(--bg) !important;
+    color: var(--text);
+  }
+  #stage.gf-style-editorial .gf-grid-bg {
+    opacity: 0.14;
+    background-image:
+      linear-gradient(to right, rgba(17,17,17,0.18) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(17,17,17,0.18) 1px, transparent 1px);
+  }
+  #stage.gf-style-editorial .gf-vignette { opacity: 0.08; }
+  #stage.gf-style-editorial .gf-glass {
+    background: var(--surface) !important;
+    border: 1.5px solid rgba(17,17,17,0.85) !important;
+    border-radius: calc(8 * var(--u)) !important;
+    backdrop-filter: none !important;
+    box-shadow: calc(10 * var(--u)) calc(10 * var(--u)) 0 rgba(17,17,17,0.12) !important;
+    color: var(--text);
+  }
+  #stage.gf-style-editorial .gf-glass::after { display: none; }
+  #stage.gf-style-editorial .gf-pill {
+    background: var(--surface) !important;
+    border: 1.5px solid var(--text) !important;
+    border-radius: calc(4 * var(--u)) !important;
+    backdrop-filter: none !important;
+    color: var(--primary) !important;
+    box-shadow: calc(4 * var(--u)) calc(4 * var(--u)) 0 rgba(17,17,17,0.12) !important;
+  }
+  #stage.gf-style-editorial .gf-grad-text {
+    background: none !important;
+    -webkit-text-fill-color: var(--primary) !important;
+    color: var(--primary) !important;
+  }
+  #stage.gf-style-brutalist {
+    background: var(--bg) !important;
+  }
+  #stage.gf-style-brutalist .gf-grid-bg {
+    opacity: 0.25;
+    background-image:
+      linear-gradient(to right, rgba(217,255,0,0.18) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(217,255,0,0.18) 1px, transparent 1px);
+  }
+  #stage.gf-style-brutalist .gf-glass {
+    background: var(--surface) !important;
+    border: 2.5px solid var(--primary) !important;
+    border-radius: 0 !important;
+    backdrop-filter: none !important;
+    box-shadow: calc(10 * var(--u)) calc(10 * var(--u)) 0 var(--primary) !important;
+  }
+  #stage.gf-style-brutalist .gf-glass::after { display: none; }
+  #stage.gf-style-brutalist .gf-pill {
+    background: var(--primary) !important;
+    color: #0a0a0a !important;
+    border: 2px solid #0a0a0a !important;
+    border-radius: 0 !important;
+    backdrop-filter: none !important;
+    box-shadow: calc(5 * var(--u)) calc(5 * var(--u)) 0 #ffffff !important;
+  }
+  #stage.gf-style-brutalist .gf-dot { background: #0a0a0a !important; box-shadow: none !important; }
+  #stage.gf-style-brutalist .gf-grad-text {
+    background: none !important;
+    -webkit-text-fill-color: var(--primary) !important;
+    color: var(--primary) !important;
+  }
 </style>
 </head>
 <body>
 ${trackMetaHtml}
 <div id="stage-wrap">
-  <div id="stage" class="${isVertical ? 'gf-vertical' : ''} ${isSquare ? 'gf-square' : ''}">
+  <div id="stage" class="${isVertical ? 'gf-vertical' : ''} ${isSquare ? 'gf-square' : ''} gf-style-${escHtml(theme.surfaceStyle || 'glass')}">
     <div class="gf-grid-bg"></div>
     <div id="scene-layer"></div>
     <div id="overlay-layer" style="position:absolute;inset:0;pointer-events:none;z-index:25"></div>
@@ -894,6 +959,7 @@ ${trackMetaHtml}
     });
   }
 
+  const customScriptCache = new Map();
   let lastClipId = null;
   function seek(rawTime) {
     const t = clamp(Number(rawTime) || 0, 0, DATA.totalDuration);
@@ -954,11 +1020,57 @@ ${trackMetaHtml}
       lastClipId = clip.id;
     }
     const existingCanvas = sceneLayer.querySelector('canvas.gf-webgl');
+    const existingVideos = new Map();
+    sceneLayer.querySelectorAll('video.gf-video').forEach(v => {
+      if (v.dataset && v.dataset.src) existingVideos.set(v.dataset.src, v);
+    });
     const html = '<div class="gf-scene" style="' + tStyle + '"><div class="gf-fit-box">' + renderBlockHtml(clip, lt, u) + '</div></div>';
     const isShaderBlock = ['webgl-aurora-hero', 'webgl-3d-holo-stage', 'webgl-cyber-grid', 'webgl-liquid-chrome'].includes(clip.blockId);
     sceneLayer.innerHTML = html;
     const sceneEl = sceneLayer.querySelector('.gf-scene');
     const fitBox = sceneLayer.querySelector('.gf-fit-box');
+
+    // Preserve active <video class="gf-video"> elements across frames of the same clip to avoid re-decoding 60x/sec
+    sceneLayer.querySelectorAll('video.gf-video').forEach(freshVid => {
+      const srcKey = freshVid.dataset && freshVid.dataset.src;
+      const targetT = Number(freshVid.dataset && freshVid.dataset.targetTime) || 0;
+      const prev = srcKey && existingVideos.get(srcKey);
+      let activeVid = freshVid;
+      if (prev && freshVid.parentNode) {
+        prev.dataset.targetTime = String(targetT);
+        prev.style.cssText = freshVid.style.cssText;
+        freshVid.parentNode.replaceChild(prev, freshVid);
+        activeVid = prev;
+      }
+      try {
+        activeVid.pause();
+        const dur = Number.isFinite(activeVid.duration) && activeVid.duration > 0 ? activeVid.duration : null;
+        const clamped = dur ? Math.min(Math.max(0, targetT), Math.max(0, dur - 0.001)) : Math.max(0, targetT);
+        if (Math.abs((activeVid.currentTime || 0) - clamped) > 0.0005) activeVid.currentTime = clamped;
+      } catch {}
+    });
+
+    // Execute bespoke custom-html-scene deterministic per-frame script (raw HTML/SVG/GSAP composer)
+    if (clip.blockId === 'custom-html-scene' && clip.props && clip.props.script) {
+      const customRoot = sceneLayer.querySelector('.gf-custom-root');
+      if (customRoot) {
+        try {
+          const cacheKey = clip.id + '::' + clip.props.script;
+          let fn = customScriptCache.get(cacheKey);
+          if (!fn) {
+            fn = new Function('root', 't', 'progress', 'duration', 'h', String(clip.props.script));
+            customScriptCache.set(cacheKey, fn);
+          }
+          fn(customRoot, lt, u, clip.duration, {
+            spring, outExpo, outBack, clamp,
+            gsap: typeof window !== 'undefined' ? window.gsap : null,
+            width: DATA.width, height: DATA.height, u,
+          });
+        } catch (err) {
+          if (typeof console !== 'undefined' && console.warn) console.warn('[custom-html-scene]', err && err.message);
+        }
+      }
+    }
 
     // Hoist full-bleed WebGL & 3D canvases out of .gf-fit-box so background shaders stay 100% edge-to-edge
     // while foreground typography & UI inside .gf-fit-box still auto-fit safely on any messy copy.
@@ -980,14 +1092,17 @@ ${trackMetaHtml}
         renderCanvas3D(cv3d, lt);
       }
 
-      // Deterministic safe-frame auto-fit guard across ALL 50 blocks (16:9, 9:16, 1:1)
-      const safeW = DATA.width * (DATA.isVertical ? 0.88 : 0.90);
-      const safeH = DATA.height * (DATA.captionsEnabled ? 0.78 : 0.86);
-      const bw = Math.max(fitBox.offsetWidth, fitBox.scrollWidth);
-      const bh = Math.max(fitBox.offsetHeight, fitBox.scrollHeight);
-      if (bw > safeW || bh > safeH) {
-        const fitScale = Math.max(0.28, Math.min(safeW / Math.max(1, bw), safeH / Math.max(1, bh)));
-        fitBox.style.transform = 'scale(' + fitScale.toFixed(4) + ')';
+      // Deterministic safe-frame auto-fit guard across ALL blocks (skipped only if custom-html-scene sets fullBleed: true)
+      const skipAutoFit = clip.blockId === 'custom-html-scene' && Boolean(clip.props && clip.props.fullBleed);
+      if (!skipAutoFit) {
+        const safeW = DATA.width * (DATA.isVertical ? 0.88 : 0.90);
+        const safeH = DATA.height * (DATA.captionsEnabled ? 0.78 : 0.86);
+        const bw = Math.max(fitBox.offsetWidth, fitBox.scrollWidth);
+        const bh = Math.max(fitBox.offsetHeight, fitBox.scrollHeight);
+        if (bw > safeW || bh > safeH) {
+          const fitScale = Math.max(0.28, Math.min(safeW / Math.max(1, bw), safeH / Math.max(1, bh)));
+          fitBox.style.transform = 'scale(' + fitScale.toFixed(4) + ')';
+        }
       }
     }
 
@@ -1003,6 +1118,51 @@ ${trackMetaHtml}
     renderCaptions(t);
   }
 
+  function waitForVideoFrame(video, targetTime) {
+    return new Promise(resolve => {
+      if (!video) { resolve(); return; }
+      let settled = false;
+      const done = () => { if (!settled) { settled = true; resolve(); } };
+      const timer = setTimeout(done, 1500);
+      const finish = () => {
+        clearTimeout(timer);
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => requestAnimationFrame(done));
+        } else {
+          done();
+        }
+      };
+      const doSeek = () => {
+        const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null;
+        const clamped = dur ? Math.min(Math.max(0, targetTime), Math.max(0, dur - 0.001)) : Math.max(0, targetTime);
+        if (video.readyState >= 2 && Math.abs((video.currentTime || 0) - clamped) < 0.002 && !video.seeking) {
+          finish();
+          return;
+        }
+        const onSeeked = () => { video.removeEventListener('seeked', onSeeked); finish(); };
+        video.addEventListener('seeked', onSeeked, { once: true });
+        try { video.currentTime = clamped; } catch { finish(); }
+      };
+      if (video.readyState >= 2) doSeek();
+      else {
+        video.addEventListener('loadeddata', doSeek, { once: true });
+        video.addEventListener('error', finish, { once: true });
+        try { video.load(); } catch { finish(); }
+      }
+    });
+  }
+
+  async function seekAsync(rawTime) {
+    seek(rawTime);
+    const videos = Array.from(stage.querySelectorAll('video.gf-video, video.gf-ov-video'));
+    if (videos.length === 0) return true;
+    await Promise.all(videos.map(v => {
+      const target = Number(v.dataset.targetTime ?? v.dataset.lt) || 0;
+      return waitForVideoFrame(v, target);
+    }));
+    return true;
+  }
+
   async function ready() {
     if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch {} }
     const imgs = Array.from(document.images || []);
@@ -1010,13 +1170,14 @@ ${trackMetaHtml}
     return true;
   }
 
-  // Expose unified deterministic seek contracts (Godly v3.1 + GSAP/Lottie + HyperFrames-compatible)
+  // Expose unified deterministic seek contracts (Godly v3.3 + Video Decode Barrier + GSAP/Lottie + HyperFrames-compatible)
   window.__godly = {
-    seek, ready, data: DATA, version: '3.1.0',
+    seek, seekAsync, ready, data: DATA, version: '3.3.0',
     registerGsap: tl => { if (tl) gsapTimelines.push(tl); },
     registerLottie: anim => { if (anim) lottieAnims.push(anim); },
   };
   window.godlySeek = seek;
+  window.godlySeekAsync = seekAsync;
   window.frame = function (t) { seek(t); };
 
   // Live Studio postMessage listener

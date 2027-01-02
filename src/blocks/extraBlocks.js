@@ -322,4 +322,36 @@ export const EXTRA_BLOCKS = [
     description: 'Crisp deterministic SVG QR pattern paired with bold call-to-action for conferences, demos, and TV/YouTube outros.',
     defaultProps: { headline: 'TRY GODLY STUDIO FREE', url: 'github.com/QJMotsamai/GODLY-FRAMES', badge: 'SCAN OR CLONE NOW' },
   },
+  // --- v3.3 REAL VIDEO FOOTAGE & BESPOKE AGENT COMPOSER ---
+  {
+    id: 'video-broll-stage',
+    name: 'Frame-Exact Video B-Roll & Avatar Stage',
+    category: 'media',
+    defaultDuration: 4.0,
+    description: 'Deterministic frame-locked MP4/WebM screen-recording, B-roll, or talking-head avatar stage with automatic audio extraction & A1 music ducking.',
+    defaultProps: {
+      videoUrl: '',
+      posterUrl: '/assets/godly-demo-3d-loop.png',
+      layout: 'device-frame',
+      trimStart: 0,
+      videoVolume: 1.0,
+      badge: 'LIVE FOOTAGE · 60 FPS SYNC',
+      headline: 'REAL SCREEN RECORDINGS & AVATARS',
+      caption: 'Frame-exact seekAsync() decode barrier + automatic embedded audio mixing.',
+    },
+  },
+  {
+    id: 'custom-html-scene',
+    name: 'Bespoke Custom HTML / SVG / GSAP Scene',
+    category: 'ui',
+    defaultDuration: 3.6,
+    description: 'One-off agency-grade raw HTML, scoped CSS, SVG, and deterministic per-frame JS/GSAP scene directly on the Studio timeline with safe-frame auto-fit.',
+    defaultProps: {
+      title: 'Bespoke Interactive Diagram',
+      fullBleed: false,
+      html: '<div class="bespoke-card"><div class="bespoke-tag">BESPOKE SCENE · ZERO TEMPLATE LOOK</div><h2 class="bespoke-h">Craft one-off HTML, SVG &amp; GSAP motion</h2><svg class="bespoke-svg" viewBox="0 0 600 110"><path class="bespoke-path" d="M20 85 C 140 15, 240 105, 360 35 S 500 15, 580 55" fill="none" stroke="var(--primary)" stroke-width="6" stroke-linecap="round"/><circle class="bespoke-dot" cx="20" cy="85" r="10" fill="var(--accent)"/></svg></div>',
+      css: '.bespoke-card{width:100%;max-width:1180px;padding:56px;border-radius:28px;border:1.5px solid color-mix(in srgb,var(--primary) 45%,transparent);background:color-mix(in srgb,var(--surface) 88%,transparent);display:flex;flex-direction:column;gap:24px}.bespoke-tag{font-family:var(--font-mono);font-size:18px;letter-spacing:0.16em;color:var(--primary);font-weight:700}.bespoke-h{font-family:var(--font-display);font-size:62px;line-height:1.05;font-weight:900;color:var(--text)}.bespoke-svg{width:100%;height:110px}',
+      script: 'const p = h.clamp(h.spring(t, 200, 18), 0, 1); const path = root.querySelector(".bespoke-path"); if (path) { path.setAttribute("pathLength", "100"); path.setAttribute("stroke-dasharray", "100"); path.setAttribute("stroke-dashoffset", String((1 - p) * 100)); } const dot = root.querySelector(".bespoke-dot"); if (dot) { dot.setAttribute("cx", String(20 + 560 * h.clamp(progress, 0, 1))); dot.setAttribute("cy", String(55 + Math.sin(progress * Math.PI * 3) * 28)); }',
+    },
+  },
 ];

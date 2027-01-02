@@ -334,6 +334,38 @@ export const EXTRA_BLOCKS_CASES_JS = `
           '<div style="background:#fff;padding:14px;border-radius:18px"><svg width="168" height="168" viewBox="0 0 168 168">' + cells + '</svg></div>' +
           '<div style="display:flex;flex-direction:column;gap:calc(18 * var(--u))"><div class="gf-pill" style="align-self:flex-start"><span class="gf-dot"></span>' + esc(p.badge) + '</div><div class="gf-h2 gf-grad-text">' + esc(p.headline) + '</div><div style="font-family:var(--font-mono);font-size:calc(24 * var(--u));color:var(--primary)">' + esc(p.url) + '</div></div></div>';
       }
+      case 'video-broll-stage': {
+        const vSrc = p.videoUrl ? resolveMedia(p.videoUrl) : '';
+        const poster = resolveMedia(p.posterUrl || '/assets/godly-demo-3d-loop.png');
+        const trimStart = Number(p.trimStart) || 0;
+        const targetT = Math.max(0, trimStart + lt);
+        const layout = String(p.layout || 'device-frame');
+        const mediaEl = vSrc
+          ? '<video class="gf-video" data-src="' + esc(vSrc) + '" data-target-time="' + targetT.toFixed(4) + '" src="' + esc(vSrc) + '" poster="' + esc(poster) + '" muted playsinline preload="auto" style="width:100%;height:100%;object-fit:cover;display:block"></video>'
+          : '<img src="' + esc(poster) + '" alt="Video B-roll poster" style="width:100%;height:100%;object-fit:cover;display:block"/>';
+        if (layout === 'full') {
+          return '<div style="position:relative;width:100%;max-width:calc(1680 * var(--u));aspect-ratio:16/9;border-radius:calc(24 * var(--u));overflow:hidden;border:1.5px solid color-mix(in srgb,var(--primary) 40%,transparent)">' +
+            mediaEl +
+            '<div class="gf-pill" style="position:absolute;top:calc(24 * var(--u));left:calc(24 * var(--u));opacity:' + clamp(e1,0,1).toFixed(3) + '"><span class="gf-dot"></span>' + esc(p.badge) + '</div>' +
+            '<div class="gf-glass" style="position:absolute;left:calc(24 * var(--u));right:calc(24 * var(--u));bottom:calc(24 * var(--u));padding:calc(22 * var(--u)) calc(30 * var(--u));opacity:' + clamp(e2,0,1).toFixed(3) + '"><div style="font-family:var(--font-display);font-weight:900;font-size:calc(32 * var(--u))">' + esc(p.headline) + '</div><div style="font-size:calc(20 * var(--u));color:var(--muted);margin-top:calc(6 * var(--u))">' + esc(p.caption) + '</div></div></div>';
+        }
+        return '<div style="width:100%;max-width:calc(1600 * var(--u));display:grid;grid-template-columns:' + (DATA.isVertical ? '1fr' : '1.35fr 0.9fr') + ';gap:calc(38 * var(--u));align-items:center">' +
+          '<div class="gf-glass" style="padding:calc(16 * var(--u));border-radius:calc(28 * var(--u));opacity:' + clamp(e1,0,1).toFixed(3) + ';transform:scale(' + (0.94 + 0.06 * clamp(e1,0,1)).toFixed(3) + ')">' +
+            '<div style="display:flex;align-items:center;gap:calc(8 * var(--u));padding:0 calc(8 * var(--u)) calc(12 * var(--u))"><span style="width:11px;height:11px;border-radius:50%;background:#ef4444"></span><span style="width:11px;height:11px;border-radius:50%;background:#f59e0b"></span><span style="width:11px;height:11px;border-radius:50%;background:#22c55e"></span><span style="margin-left:auto;font-family:var(--font-mono);font-size:calc(15 * var(--u));color:var(--muted)">t=' + targetT.toFixed(2) + 's</span></div>' +
+            '<div style="aspect-ratio:16/9;border-radius:calc(18 * var(--u));overflow:hidden;background:#000">' + mediaEl + '</div>' +
+          '</div>' +
+          '<div style="display:flex;flex-direction:column;gap:calc(20 * var(--u));opacity:' + clamp(e2,0,1).toFixed(3) + '">' +
+            '<div class="gf-pill" style="align-self:flex-start"><span class="gf-dot"></span>' + esc(p.badge) + '</div>' +
+            '<div class="gf-h2">' + esc(p.headline) + '</div>' +
+            '<div class="gf-sub" style="text-align:left">' + esc(p.caption) + '</div>' +
+          '</div></div>';
+      }
+      case 'custom-html-scene': {
+        const scopedCss = String(p.css || '').split('</style').join('<\\/style');
+        const rawHtml = String(p.html || '');
+        return (scopedCss ? '<style>' + scopedCss + '</style>' : '') +
+          '<div class="gf-custom-root" data-clip-id="' + esc(clip.id) + '" style="width:100%;display:flex;justify-content:center;align-items:center">' + rawHtml + '</div>';
+      }
 `;
 
 export const CANVAS3D_HELPER_JS = `

@@ -11,9 +11,9 @@
  *    renders deterministic mixed WAV soundtrack, and supports native CPU 3D/MP4 fallback.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { cpus } from 'node:os';
-import { dirname, resolve, basename } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { cpus, tmpdir } from 'node:os';
+import { dirname, resolve, basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compileCompositionHtml, computeTimeline } from '../studio/compiler.js';
 import { renderSoundtrack } from '../audio/synth.js';
@@ -32,7 +32,38 @@ function whichBin(names) {
   return null;
 }
 
-/** Probe host machine for Chromium, FFmpeg, Playwright, and CPU cores. */
+/**
+ * Probe FFmpeg for a working hardware H.264 encoder (NVENC / VideoToolbox / QSV / VAAPI)
+ * with a live 1-frame null-mux check so CPU-only environments cleanly fall back to libx264.
+ */
+export function detectBestH264Encoder(ffmpegBin = null, requested = 'auto') {
+  const bin = ffmpegBin || whichBin(['ffmpeg']);
+  const mode = String(requested || 'auto').toLowerCase();
+  if (!bin || mode === 'cpu' || mode === 'x264' || mode === 'libx264') {
+    return { encoder: 'libx264', hw: false, label: 'CPU libx264' };
+  }
+  const listRes = spawnSync(bin, ['-hide_banner', '-encoders'], { encoding: 'utf8', timeout: 5000 });
+  const avail = listRes.stdout || '';
+  const candidates = [
+    { id: 'nvenc', encoder: 'h264_nvenc', label: 'NVIDIA NVENC GPU' },
+    { id: 'videotoolbox', encoder: 'h264_videotoolbox', label: 'Apple VideoToolbox GPU' },
+    { id: 'qsv', encoder: 'h264_qsv', label: 'Intel QSV GPU' },
+    { id: 'vaapi', encoder: 'h264_vaapi', label: 'Linux VAAPI GPU' },
+  ].filter(c => mode === 'auto' || mode === c.id || mode === c.encoder);
+  for (const cand of candidates) {
+    if (!avail.includes(cand.encoder)) continue;
+    const probe = spawnSync(bin, [
+      '-hide_banner', '-loglevel', 'error',
+      '-f', 'lavfi', '-i', 'color=c=black:s=256x256:d=0.04:r=25',
+      '-frames:v', '1', '-pix_fmt', 'yuv420p',
+      '-c:v', cand.encoder, '-f', 'null', '-',
+    ], { encoding: 'utf8', timeout: 5000 });
+    if (probe.status === 0) return { encoder: cand.encoder, hw: true, label: cand.label };
+  }
+  return { encoder: 'libx264', hw: false, label: 'CPU libx264' };
+}
+
+/** Probe host machine for Chromium, FFmpeg, hardware GPU encoder, and CPU cores. */
 export function probePipeline() {
   const ffmpeg = whichBin(['ffmpeg']);
   const ffprobe = whichBin(['ffprobe']);
@@ -40,11 +71,13 @@ export function probePipeline() {
     || whichBin(['chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable']);
   const coreCount = Math.max(1, cpus().length);
   const pro1080p60Ready = Boolean(ffmpeg && chromium);
+  const hwEncoder = detectBestH264Encoder(ffmpeg, 'auto');
   return {
     pro1080p60Ready,
     ffmpeg: ffmpeg || null,
     ffprobe: ffprobe || null,
     chromium: chromium || null,
+    hwEncoder,
     cores: coreCount,
     recommendedMode: pro1080p60Ready ? 'chromium-ffmpeg-1080p60' : 'standalone-html-plus-native',
   };
@@ -64,10 +97,47 @@ export function computeShardWindow(totalFrames, shardSpec = '1/1') {
   return { index, total, startFrame, endFrame, frames: Math.max(0, endFrame - startFrame) };
 }
 
+function resolveLocalMedia(ref, uploadsDir) {
+  const s = String(ref || '').trim();
+  if (!s || /^https?:\/\//i.test(s) || /^data:/i.test(s)) return null;
+  if (s.startsWith('/uploads/')) {
+    const candidate = resolve(uploadsDir, basename(s));
+    if (candidate.startsWith(resolve(uploadsDir)) && existsSync(candidate)) return candidate;
+    return null;
+  }
+  const abs = resolve(s);
+  return existsSync(abs) ? abs : null;
+}
+
+function extractVideoAudioToPcm(videoPath, { trimStart = 0, duration, sampleRate = 44100, ffmpegBin }) {
+  if (!ffmpegBin || !videoPath || !existsSync(videoPath)) return null;
+  const tmpWav = join(tmpdir(), `godly-vaudio-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.wav`);
+  try {
+    const args = [
+      '-y', '-hide_banner', '-loglevel', 'error',
+      '-ss', String(Math.max(0, Number(trimStart) || 0)),
+      '-t', String(Math.max(0.05, Number(duration) || 1)),
+      '-i', videoPath,
+      '-vn', '-acodec', 'pcm_s16le', '-ar', String(sampleRate), '-ac', '2',
+      tmpWav,
+    ];
+    const res = spawnSync(ffmpegBin, args, { encoding: 'utf8', timeout: 30000 });
+    if (res.status !== 0 || !existsSync(tmpWav)) return null;
+    const buf = readFileSync(tmpWav);
+    if (buf.length <= 44) return null;
+    return decodeWav(buf, { targetSampleRate: sampleRate, targetChannels: 2 });
+  } catch {
+    return null;
+  } finally {
+    try { if (existsSync(tmpWav)) unlinkSync(tmpWav); } catch {}
+  }
+}
+
 /**
  * Render unified multi-track stereo PCM audio for a project:
  *   A1: procedural studio soundtrack (cut-synced to V1 clip boundaries)
- *   A2: optional WAV voiceover (`project.voiceoverUrl` or file path) with automatic A1 ducking
+ *   A2: optional WAV voiceover (`project.voiceoverUrl`) with automatic A1 ducking
+ *   A3: embedded audio tracks from timeline `<video>` B-roll/avatar clips & V2 video overlays (with A1 ducking)
  */
 export function renderProjectAudio(project, {
   sampleRate = 44100,
@@ -80,6 +150,7 @@ export function renderProjectAudio(project, {
   const mixer = new AudioTimeline({ duration: timeline.totalDuration, sampleRate, channels: 2 });
   let hasMusic = false;
   let hasVoice = false;
+  let videoAudioCount = 0;
 
   if (style !== 'none') {
     const bed = renderSoundtrack({ duration: timeline.totalDuration, sampleRate, style, cutTimes });
@@ -88,13 +159,7 @@ export function renderProjectAudio(project, {
   }
 
   if (voiceRef) {
-    let vPath = null;
-    if (voiceRef.startsWith('/uploads/')) {
-      const candidate = resolve(uploadsDir, basename(voiceRef));
-      if (candidate.startsWith(resolve(uploadsDir)) && existsSync(candidate)) vPath = candidate;
-    } else if (existsSync(resolve(voiceRef))) {
-      vPath = resolve(voiceRef);
-    }
+    const vPath = resolveLocalMedia(voiceRef, uploadsDir);
     if (vPath && vPath.toLowerCase().endsWith('.wav')) {
       const decoded = decodeWav(readFileSync(vPath), { targetSampleRate: sampleRate, targetChannels: 2 });
       mixer.addTrack({
@@ -107,6 +172,47 @@ export function renderProjectAudio(project, {
     }
   }
 
+  // Extract & mix embedded audio from V1 video clips (`video-broll-stage`, etc.) and V2 video overlays
+  const ffmpegBin = whichBin(['ffmpeg']);
+  if (ffmpegBin) {
+    for (const clip of timeline.clips) {
+      const p = clip.props || {};
+      const vol = p.videoVolume === undefined ? 1.0 : Number(p.videoVolume);
+      if (!p.videoUrl || !(vol > 0)) continue;
+      const vPath = resolveLocalMedia(p.videoUrl, uploadsDir);
+      if (!vPath) continue;
+      const extracted = extractVideoAudioToPcm(vPath, {
+        trimStart: Number(p.trimStart) || 0,
+        duration: clip.duration,
+        sampleRate,
+        ffmpegBin,
+      });
+      if (extracted && extracted.pcm && extracted.pcm.length) {
+        mixer.addTrack({ pcm: extracted.pcm, start: clip.start, volume: Math.min(2, vol), role: 'voice' });
+        hasVoice = true;
+        videoAudioCount++;
+      }
+    }
+    for (const ov of (timeline.overlays || [])) {
+      if (ov.type !== 'video' || !ov.url) continue;
+      const vol = ov.volume === undefined ? 1.0 : Number(ov.volume);
+      if (!(vol > 0)) continue;
+      const vPath = resolveLocalMedia(ov.url, uploadsDir);
+      if (!vPath) continue;
+      const extracted = extractVideoAudioToPcm(vPath, {
+        trimStart: Number(ov.trimStart) || 0,
+        duration: ov.duration,
+        sampleRate,
+        ffmpegBin,
+      });
+      if (extracted && extracted.pcm && extracted.pcm.length) {
+        mixer.addTrack({ pcm: extracted.pcm, start: ov.start, volume: Math.min(2, vol), role: 'voice' });
+        hasVoice = true;
+        videoAudioCount++;
+      }
+    }
+  }
+
   if (!hasMusic && !hasVoice) return null;
   const mixed = mixer.mix({ duckMusic: 0.32 });
   return {
@@ -116,6 +222,7 @@ export function renderProjectAudio(project, {
     duration: timeline.totalDuration,
     hasMusic,
     hasVoice,
+    videoAudioCount,
   };
 }
 
@@ -161,6 +268,7 @@ export function buildComposition(project, {
   workers,
   shard = '1/1',
   pipe = true,
+  hwaccel = 'auto',
   includeAudio = true,
   assetBaseUrl = '',
   uploadsDir = DEFAULT_UPLOADS_DIR,
@@ -219,6 +327,7 @@ export function buildComposition(project, {
         '--end-frame', String(shardWindow.endFrame),
         '--scale', String(scale),
         '--workers', String(workers || Math.min(4, probe.cores)),
+        '--hwaccel', String(hwaccel || 'auto'),
         '--out', outPath,
       ];
       if (pipe) args.push('--pipe');

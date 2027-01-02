@@ -1,6 +1,6 @@
 {
   "name": "godly-frames",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "description": "Godly Frames — free local-first 1080p60/4K30 HTML/CSS/WebGL video studio, 50 open-source motion blocks, karaoke captions, tiled CPU path tracer, and zero-dependency media engine.",
   "type": "module",
   "license": "Apache-2.0",

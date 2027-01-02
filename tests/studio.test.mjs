@@ -5,9 +5,9 @@ import { mkdtempSync, rmSync, existsSync, readFileSync, unlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join, basename, resolve } from 'node:path';
 import { parseCaptions, getCaptionAtTime, formatSrt, CAPTION_STYLES } from '../src/studio/captions.js';
-import { BLOCK_CATALOG, listBlocks, listPresets, createProjectFromPreset, SAMPLE_SRT } from '../src/blocks/catalog.js';
+import { BLOCK_CATALOG, THEME_PRESETS, listBlocks, listPresets, createProjectFromPreset, SAMPLE_SRT } from '../src/blocks/catalog.js';
 import { compileCompositionHtml, computeTimeline, FONT_PAIRS } from '../src/studio/compiler.js';
-import { computeShardWindow, computeWaveformPeaks } from '../src/render/pipeline.js';
+import { computeShardWindow, computeWaveformPeaks, detectBestH264Encoder } from '../src/render/pipeline.js';
 import { createStudioServer } from '../src/studio/server.js';
 import { lintComposition } from '../src/composition/index.js';
 import { encodeWav } from '../src/audio/wav.js';
@@ -48,15 +48,19 @@ test('Captions engine parses SRT, WebVTT, and Whisper JSON with deterministic wo
   assert.equal(CAPTION_STYLES.length, 4);
 });
 
-test('Motion block catalog ships 50 unique blocks and 6 commercial presets across 16:9, 9:16, and 1:1', () => {
-  assert.equal(BLOCK_CATALOG.length, 50);
-  assert.equal(listBlocks().length, 50);
-  assert.equal(new Set(BLOCK_CATALOG.map(b => b.id)).size, 50);
+test('Motion block catalog ships 52 unique blocks, 6 design themes & 6 commercial presets across 16:9, 9:16, and 1:1', () => {
+  assert.equal(BLOCK_CATALOG.length, 52);
+  assert.equal(listBlocks().length, 52);
+  assert.equal(new Set(BLOCK_CATALOG.map(b => b.id)).size, 52);
   assert.ok(listBlocks('hero').length >= 1);
-  assert.ok(listBlocks('ui').length >= 8);
+  assert.ok(listBlocks('ui').length >= 9);
   assert.ok(listBlocks('data').length >= 6);
   assert.ok(listBlocks('3d-webgl').length >= 4);
+  assert.ok(listBlocks('media').some(b => b.id === 'video-broll-stage'));
+  assert.ok(listBlocks('ui').some(b => b.id === 'custom-html-scene'));
   assert.ok(Object.keys(FONT_PAIRS).length >= 5);
+  assert.equal(THEME_PRESETS['editorial-paper'].surfaceStyle, 'editorial');
+  assert.equal(THEME_PRESETS['brutalist-signal'].surfaceStyle, 'brutalist');
 
   const presets = listPresets();
   assert.equal(presets.length, 6);
@@ -66,9 +70,10 @@ test('Motion block catalog ships 50 unique blocks and 6 commercial presets acros
   assert.ok(ids.includes('hybrid-3d-brand'));
 });
 
-test('Compiler emits V2 overlays, Google Fonts, GSAP/Lottie/3D adapters, and distributed shard plans', () => {
+test('Compiler emits V2 overlays, seekAsync video barrier, bespoke custom-html-scene, design systems & GPU encoder probe', () => {
   const proj = createProjectFromPreset('saas-launch-1080p');
   proj.fontPair = 'syne-mono';
+  proj.theme = THEME_PRESETS['editorial-paper'];
   proj.overlays = [
     { id: 'ov-1', type: 'badge', start: 0, duration: 4, label: 'LIVE 60 FPS', position: 'pip-tl' },
     { id: 'ov-2', type: 'image', start: 1, duration: 3, url: '/assets/godly-frames-hero.webp', position: 'pip-br' },
@@ -79,6 +84,12 @@ test('Compiler emits V2 overlays, Google Fonts, GSAP/Lottie/3D adapters, and dis
   assert.ok(html.includes('registerGsap'));
   assert.ok(html.includes('registerLottie'));
   assert.ok(html.includes('async function ready()'));
+  assert.ok(html.includes('async function seekAsync('));
+  assert.ok(html.includes('waitForVideoFrame'));
+  assert.ok(html.includes('gf-style-editorial'));
+  assert.ok(html.includes('gf-style-brutalist'));
+  assert.ok(html.includes('custom-html-scene'));
+  assert.ok(html.includes('video-broll-stage'));
   assert.ok(html.includes('fsCyber'));
   assert.ok(html.includes('fsChrome'));
   assert.ok(html.includes('renderCanvas3D'));
@@ -91,11 +102,15 @@ test('Compiler emits V2 overlays, Google Fonts, GSAP/Lottie/3D adapters, and dis
   assert.ok(html.includes('--sheen-x'));
   assert.ok(html.includes('gf-fit-box'));
 
-  // Stress-test ALL 50 blocks with hostile long copy & XSS payloads across 16:9, 9:16, and 1:1
+  const enc = detectBestH264Encoder(null, 'cpu');
+  assert.equal(enc.encoder, 'libx264');
+  assert.equal(enc.hw, false);
+
+  // Stress-test ALL 52 blocks with hostile long copy & XSS payloads across 16:9, 9:16, and 1:1
   for (const [w, h] of [[1920, 1080], [1080, 1920], [1080, 1080]]) {
     const stressProj = {
       id: `stress-${w}x${h}`,
-      name: 'Hostile 50-Block Stress Test',
+      name: 'Hostile 52-Block Stress Test',
       width: w, height: h, fps: 60,
       soundtrack: 'none',
       captionsEnabled: false,
@@ -106,7 +121,7 @@ test('Compiler emits V2 overlays, Google Fonts, GSAP/Lottie/3D adapters, and dis
         transition: 'whip-pan',
         props: Object.fromEntries(
           Object.entries(b.defaultProps || {}).map(([k, v]) =>
-            typeof v === 'string' && !v.startsWith('/assets/')
+            typeof v === 'string' && !v.startsWith('/assets/') && !['html', 'css', 'script', 'videoUrl'].includes(k)
               ? [k, `${v} <script>alert(1)</script> SupercalifragilisticUltraLongUnbrokenEnterpriseCopy2027`]
               : [k, v]
           )
@@ -117,13 +132,50 @@ test('Compiler emits V2 overlays, Google Fonts, GSAP/Lottie/3D adapters, and dis
     assert.ok(!stressHtml.includes('<script>alert(1)</script>'), 'raw script tags in props must be escaped');
     const lint = lintComposition(stressHtml);
     const errors = (lint.issues || []).filter(i => i.severity === 'error');
-    assert.equal(errors.length, 0, `50-block stress test (${w}x${h}) must pass godly lint with 0 errors`);
+    assert.equal(errors.length, 0, `52-block stress test (${w}x${h}) must pass godly lint with 0 errors`);
   }
 
   const shards = [1, 2, 3, 4].map(k => computeShardWindow(360, `${k}/4`));
   assert.equal(shards[0].startFrame, 0);
   assert.equal(shards[3].endFrame, 360);
   assert.equal(shards.reduce((s, x) => s + x.frames, 0), 360);
+});
+
+test('Compiled runtime JS executes cleanly across all 52 blocks via seekAsync with zero syntax or runtime errors', async () => {
+  const proj = {
+    id: 'exec-52', name: 'Exec 52', width: 1920, height: 1080, fps: 60,
+    theme: THEME_PRESETS['brutalist-signal'], soundtrack: 'none', captionsEnabled: false,
+    clips: BLOCK_CATALOG.map((b, i) => ({
+      id: `c-${i}`, blockId: b.id, duration: 2, transition: 'whip-pan', props: { ...b.defaultProps },
+    })),
+  };
+  const html = compileCompositionHtml(proj, { loadGoogleFonts: false });
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(script, 'compiled HTML must contain runtime script');
+  const mkEl = () => ({
+    style: { setProperty() {} }, dataset: {}, _html: '',
+    get innerHTML() { return this._html; }, set innerHTML(v) { this._html = String(v); },
+    querySelector() { return null; }, querySelectorAll() { return []; },
+    getBoundingClientRect() { return { width: 1920, height: 1080, left: 0, top: 0, right: 1920, bottom: 1080 }; },
+  });
+  const els = {
+    stage: mkEl(), 'scene-layer': mkEl(), 'overlay-layer': mkEl(),
+    'captions-layer': mkEl(), 'progress-bar': mkEl(), 'flash-overlay': mkEl(), 'flare-overlay': mkEl(),
+  };
+  const prevWin = globalThis.window, prevDoc = globalThis.document;
+  try {
+    globalThis.window = { innerWidth: 1920, innerHeight: 1080, addEventListener() {} };
+    globalThis.document = { getElementById: id => els[id] || mkEl(), fonts: { ready: Promise.resolve() }, images: [] };
+    new Function(script)();
+    for (let i = 0; i < BLOCK_CATALOG.length; i++) {
+      await globalThis.window.__godly.seekAsync(i * 2 + 1.1);
+      assert.ok(els['scene-layer'].innerHTML.length > 20, `block ${BLOCK_CATALOG[i].id} produced empty output`);
+      assert.ok(!els['scene-layer'].innerHTML.includes('undefined'), `block ${BLOCK_CATALOG[i].id} rendered undefined`);
+    }
+  } finally {
+    globalThis.window = prevWin;
+    globalThis.document = prevDoc;
+  }
 });
 
 test('HTML5/WebGL composition compiler produces deterministic, godly-lint-clean output for all 6 presets', () => {
@@ -160,7 +212,7 @@ test('Local Studio HTTP server supports live preview, RFC 6902 patching, caption
 
     const stateRes = await fetch(`${base}/api/state`);
     const st = await stateRes.json();
-    assert.equal(st.blocks.length, 50);
+    assert.equal(st.blocks.length, 52);
     assert.equal(st.presets.length, 6);
     assert.ok(st.fontPairs.length >= 5);
 
@@ -216,7 +268,7 @@ test('CLI `godly blocks` and `godly build` compile standalone deterministic 1080
   const blocksRun = spawnSync(process.execPath, ['src/cli/godly.mjs', 'blocks'], { encoding: 'utf8' });
   assert.equal(blocksRun.status, 0, blocksRun.stderr);
   const blocksJson = JSON.parse(blocksRun.stdout);
-  assert.equal(blocksJson.blocks.length, 50);
+  assert.equal(blocksJson.blocks.length, 52);
   assert.equal(blocksJson.presets.length, 6);
 
   const dir = mkdtempSync(join(tmpdir(), 'godly-build-'));

@@ -20,9 +20,9 @@
  * Compositions expose a deterministic `window.godlySeek(seconds)` (or
  * `window.frame(seconds)` / `window.timeline.time(seconds)`) function.
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, openSync, readSync, closeSync, readFileSync, statSync } from 'node:fs';
 import { cpus, homedir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -70,6 +70,50 @@ function findFfmpeg() {
   ) || 'ffmpeg';
 }
 
+/**
+ * Probe FFmpeg for a working hardware H.264 encoder (NVENC / VideoToolbox / QSV / VAAPI)
+ * verified with a 1-frame null-mux test so CPU-only containers fall back cleanly to libx264.
+ */
+function detectBestH264Encoder(ffmpegBin, requested = 'auto') {
+  const mode = String(requested || 'auto').toLowerCase();
+  if (mode === 'cpu' || mode === 'x264' || mode === 'libx264') {
+    return { encoder: 'libx264', hw: false, label: 'CPU libx264' };
+  }
+  const listRes = spawnSync(ffmpegBin, ['-hide_banner', '-encoders'], { encoding: 'utf8', timeout: 5000 });
+  const avail = listRes.stdout || '';
+  const candidates = [
+    { id: 'nvenc', encoder: 'h264_nvenc', label: 'NVIDIA NVENC GPU' },
+    { id: 'videotoolbox', encoder: 'h264_videotoolbox', label: 'Apple VideoToolbox GPU' },
+    { id: 'qsv', encoder: 'h264_qsv', label: 'Intel QSV GPU' },
+    { id: 'vaapi', encoder: 'h264_vaapi', label: 'Linux VAAPI GPU' },
+  ].filter(c => mode === 'auto' || mode === c.id || mode === c.encoder);
+
+  for (const cand of candidates) {
+    if (!avail.includes(cand.encoder)) continue;
+    const probe = spawnSync(ffmpegBin, [
+      '-hide_banner', '-loglevel', 'error',
+      '-f', 'lavfi', '-i', 'color=c=black:s=256x256:d=0.04:r=25',
+      '-frames:v', '1', '-pix_fmt', 'yuv420p',
+      '-c:v', cand.encoder, '-f', 'null', '-',
+    ], { encoding: 'utf8', timeout: 5000 });
+    if (probe.status === 0) return { encoder: cand.encoder, hw: true, label: cand.label };
+  }
+  return { encoder: 'libx264', hw: false, label: 'CPU libx264' };
+}
+
+function buildH264Args(enc, { crf = 16, preset = 'veryfast' } = {}) {
+  if (enc.encoder === 'h264_nvenc') {
+    return ['-c:v', 'h264_nvenc', '-pix_fmt', 'yuv420p', '-preset', 'p4', '-rc', 'vbr', '-cq', String(crf)];
+  }
+  if (enc.encoder === 'h264_videotoolbox') {
+    return ['-c:v', 'h264_videotoolbox', '-pix_fmt', 'yuv420p', '-q:v', '68'];
+  }
+  if (enc.encoder === 'h264_qsv' || enc.encoder === 'h264_vaapi') {
+    return ['-c:v', enc.encoder, '-pix_fmt', 'yuv420p', '-b:v', '12M'];
+  }
+  return ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', String(crf), '-preset', preset, '-tune', 'animation'];
+}
+
 function run(cmd, args, label) {
   return new Promise((resolvePromise, reject) => {
     const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -113,7 +157,36 @@ function serveRoot(root, compositionPath) {
     if (!file || !existsSync(file) || !statSync(file).isFile()) {
       res.writeHead(404).end('not found'); return;
     }
-    res.writeHead(200, { 'Content-Type': MIME[extname(file).toLowerCase()] || 'application/octet-stream' });
+    const contentType = MIME[extname(file).toLowerCase()] || 'application/octet-stream';
+    const total = statSync(file).size;
+    const range = req.headers.range;
+    // Byte-range (206 Partial Content) support is required for frame-exact Chromium <video> seeking
+    if (range) {
+      const m = /bytes=(\d*)-(\d*)/.exec(range);
+      if (m) {
+        const start = m[1] ? Number(m[1]) : 0;
+        const end = m[2] ? Math.min(total - 1, Number(m[2])) : total - 1;
+        if (start <= end && start < total) {
+          const chunkLen = end - start + 1;
+          const buf = Buffer.allocUnsafe(chunkLen);
+          const fd = openSync(file, 'r');
+          try { readSync(fd, buf, 0, chunkLen, start); } finally { closeSync(fd); }
+          res.writeHead(206, {
+            'Content-Type': contentType,
+            'Accept-Ranges': 'bytes',
+            'Content-Range': `bytes ${start}-${end}/${total}`,
+            'Content-Length': String(chunkLen),
+          });
+          res.end(buf);
+          return;
+        }
+      }
+    }
+    res.writeHead(200, {
+      'Content-Type': contentType,
+      'Accept-Ranges': 'bytes',
+      'Content-Length': String(total),
+    });
     res.end(readFileSync(file));
   });
   return new Promise(resolvePromise => {
@@ -166,7 +239,9 @@ async function worker(opts) {
     for (let frame = start; frame < end; frame++) {
       const t = frame / fps;
       await page.evaluate(async (seconds) => {
-        if (window.__godly && typeof window.__godly.seek === 'function') await window.__godly.seek(seconds);
+        if (window.__godly && typeof window.__godly.seekAsync === 'function') await window.__godly.seekAsync(seconds);
+        else if (window.__godly && typeof window.__godly.seek === 'function') await window.__godly.seek(seconds);
+        else if (typeof window.godlySeekAsync === 'function') await window.godlySeekAsync(seconds);
         else if (typeof window.godlySeek === 'function') await window.godlySeek(seconds);
         else if (typeof window.frame === 'function') await window.frame(seconds);
         else if (window.timeline && typeof window.timeline.time === 'function') window.timeline.time(seconds);
@@ -227,8 +302,8 @@ async function encode(opts) {
   if (opts.codec === 'av1') {
     args.push('-c:v', 'libsvtav1', '-preset', '6', '-crf', String(opts.crf || 20));
   } else {
-    args.push('-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', String(opts.crf || 16),
-      '-preset', opts.preset || 'veryfast', '-tune', 'animation');
+    const enc = detectBestH264Encoder(ffmpeg, opts.hwaccel || 'auto');
+    args.push(...buildH264Args(enc, { crf: opts.crf || 16, preset: opts.preset || 'veryfast' }));
   }
   args.push('-threads', '0', '-movflags', '+faststart', out);
   await run(ffmpeg, args, 'ffmpeg encode');
@@ -250,12 +325,13 @@ async function encode(opts) {
   }, null, 2));
 }
 
-async function renderPiped({ url, width, height, scale, fps, startFrame, endFrame, out, audio, crf, preset, codec, workers }) {
+async function renderPiped({ url, width, height, scale, fps, startFrame, endFrame, out, audio, crf, preset, codec, hwaccel, workers }) {
   const { chromium } = await import('playwright');
   const ffmpegBin = findFfmpeg();
   const outPath = resolve(out);
   mkdirSync(dirname(outPath), { recursive: true });
   const frames = Math.max(1, endFrame - startFrame);
+  const enc = codec === 'av1' ? { encoder: 'libsvtav1', hw: false, label: 'AV1 SVT' } : detectBestH264Encoder(ffmpegBin, hwaccel || 'auto');
 
   const execPath = firstExisting(
     process.env.GODLY_BROWSER_PATH,
@@ -284,7 +360,7 @@ async function renderPiped({ url, width, height, scale, fps, startFrame, endFram
   ffArgs.push('-vf', `scale=${width}:${height}:flags=lanczos`);
   if (hasAudio) ffArgs.push('-map', '0:v', '-map', '1:a', '-c:a', 'aac', '-b:a', '192k', '-shortest');
   if (codec === 'av1') ffArgs.push('-c:v', 'libsvtav1', '-preset', '6', '-crf', String(crf || 20));
-  else ffArgs.push('-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', String(crf || 16), '-preset', preset || 'veryfast', '-tune', 'animation');
+  else ffArgs.push(...buildH264Args(enc, { crf: crf || 16, preset: preset || 'veryfast' }));
   ffArgs.push('-threads', '0', '-movflags', '+faststart', outPath);
 
   const ff = spawn(ffmpegBin, ffArgs, { stdio: ['pipe', 'pipe', 'pipe'] });
@@ -325,7 +401,9 @@ async function renderPiped({ url, width, height, scale, fps, startFrame, endFram
         batch.push((async () => {
           const seconds = frame / fps;
           await slot.page.evaluate(async (s) => {
-            if (window.__godly && typeof window.__godly.seek === 'function') await window.__godly.seek(s);
+            if (window.__godly && typeof window.__godly.seekAsync === 'function') await window.__godly.seekAsync(s);
+            else if (window.__godly && typeof window.__godly.seek === 'function') await window.__godly.seek(s);
+            else if (typeof window.godlySeekAsync === 'function') await window.godlySeekAsync(s);
             else if (typeof window.godlySeek === 'function') await window.godlySeek(s);
             else if (typeof window.frame === 'function') await window.frame(s);
           }, seconds);
@@ -337,7 +415,7 @@ async function renderPiped({ url, width, height, scale, fps, startFrame, endFram
       for (const b of bufs) await writeFrame(b);
       if ((batchStart - startFrame) % 60 < pageCount) {
         const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
-        console.log(`pipe: frame ${Math.min(endFrame, batchStart + pageCount)}/${endFrame} (${elapsed}s)`);
+        console.log(`pipe: frame ${Math.min(endFrame, batchStart + pageCount)}/${endFrame} (${elapsed}s · ${enc.label})`);
       }
     }
 
@@ -349,7 +427,7 @@ async function renderPiped({ url, width, height, scale, fps, startFrame, endFram
   }
 
   console.log(JSON.stringify({
-    ok: true, mode: 'cdp-jpeg-pipe', out: outPath, frames, width, height, fps, scale,
+    ok: true, mode: 'cdp-jpeg-pipe', encoder: enc.encoder, hwAccel: enc.hw, out: outPath, frames, width, height, fps, scale,
     bytes: statSync(outPath).size,
   }, null, 2));
 }
@@ -391,7 +469,7 @@ async function main() {
     if (opts.pipe) {
       await renderPiped({
         url, width, height, scale, fps, startFrame, endFrame,
-        out: opts.out, audio: opts.audio, crf: opts.crf, preset: opts.preset, codec: opts.codec, workers,
+        out: opts.out, audio: opts.audio, crf: opts.crf, preset: opts.preset, codec: opts.codec, hwaccel: opts.hwaccel, workers,
       });
       return;
     }

@@ -23,7 +23,9 @@ function mutateHostileProps(props) {
   const out = {};
   for (const [k, v] of Object.entries(props || {})) {
     if (typeof v !== 'string') { out[k] = v; continue; }
-    if (k.toLowerCase().includes('url') || v.startsWith('/assets/')) {
+    if (k === 'videoUrl' || k === 'html' || k === 'css' || k === 'script') {
+      out[k] = v;
+    } else if (k.toLowerCase().includes('url') || v.startsWith('/assets/')) {
       out[k] = v.startsWith('/assets/') ? v : 'https://super-long-enterprise-subdomain.godlyframes.example.com/studio/v3/launch-preview';
     } else if (k.toLowerCase().includes('headline') || k.toLowerCase().includes('title')) {
       out[k] = `${v} — Ultra-Long Messy Enterprise Headline With Supercalifragilistic Overflow Stress`;

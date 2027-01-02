@@ -498,9 +498,21 @@ async function main() {
       scale: number('scale', 1),
       workers: options.workers ? Number(options.workers) : undefined,
       shard: options.shard || '1/1',
+      hwaccel: options.hwaccel || 'auto',
       includeAudio: !bool('no-audio'),
     });
     console.log(JSON.stringify(report, null, 2));
+    return;
+  }
+  if (command === 'inspect') {
+    const { inspectComposition } = await import('../../scripts/visual-inspect.mjs');
+    const report = await inspectComposition({
+      input: positional[0] || options.preset || 'saas-launch-1080p',
+      outDir: options.out || 'out/inspect',
+      frames: number('frames', 6),
+    });
+    console.log(JSON.stringify(report, null, 2));
+    if (!report.ok) process.exitCode = 1;
     return;
   }
   if (command === 'concat') {
