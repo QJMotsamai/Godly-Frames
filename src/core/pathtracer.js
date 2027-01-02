@@ -372,58 +372,75 @@ export class PathTracer {
     return { L, firstHit };
   }
 
-  /** Render the full frame with temporal supersampling (deterministic per frame). */
-  render() {
+  /** Render a rectangular tile [x0, x1) x [y0, y1) with identical per-pixel seeding to render(). */
+  renderRegion(x0 = 0, y0 = 0, x1 = this.width, y1 = this.height) {
     const { width, height, samples, frame, seed } = this;
     const aspect = width / height;
     const cam = this.scene.camera;
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
+    const xStart = Math.max(0, x0 | 0), yStart = Math.max(0, y0 | 0);
+    const xEnd = Math.min(width, x1 | 0), yEnd = Math.min(height, y1 | 0);
+    const tw = Math.max(0, xEnd - xStart), th = Math.max(0, yEnd - yStart);
+    const out = new Float32Array(tw * th * 3);
+    const cap = this.fireflyClamp;
+    const { forward, right, up } = cam.basis();
+    const hHalf = Math.tan((cam.fov * Math.PI / 180) / 2);
+    const wHalf = hHalf * aspect;
+
+    for (let y = yStart; y < yEnd; y++) {
+      const lyRow = (y - yStart) * tw;
+      for (let x = xStart; x < xEnd; x++) {
         let r = 0, g = 0, b = 0;
+        const pixelIndex = y * width + x;
+        const baseIdx = frame * width * height * samples + pixelIndex * samples + seed;
         for (let s = 0; s < samples; s++) {
-          const idx = frame * width * height * samples + (y * width + x) * samples + s + seed;
+          const idx = baseIdx + s;
           const [jx, jy] = r2(idx);
-          const rng = sampleRng(frame, (y * width + x) * 37 + s, 1);
-          const ray = cam.ray((x + jx) / width, (y + jy) / height, aspect);
+          const rng = sampleRng(frame, pixelIndex * 37 + s, 1);
+          const u = (x + jx) / width, v = (y + jy) / height;
+          let origin = cam.position;
+          let dir = forward.addScaled(right, (2 * u - 1) * wHalf).addScaled(up, (1 - 2 * v) * hHalf).norm();
           if (cam.aperture > 0) {
-            // Independent lens sample per sample
             const [lx, ly] = r2(idx ^ 0x9e3779b9);
             const a = TAU * lx, rr = Math.sqrt(ly) * cam.aperture;
-            const { forward, right, up } = cam.basis();
             const o = cam.position.addScaled(right, Math.cos(a) * rr).addScaled(up, Math.sin(a) * rr);
-            const focal = o.addScaled(ray.dir, cam.focusDistance / Math.max(ray.dir.dot(forward), 1e-4));
-            ray.origin = o; ray.dir = focal.sub(o).norm();
+            const focal = o.addScaled(dir, cam.focusDistance / Math.max(dir.dot(forward), 1e-4));
+            origin = o; dir = focal.sub(o).norm();
           }
-          const res = this.trace(ray.origin, ray.dir, rng);
-          const cap = this.fireflyClamp;
+          const res = this.trace(origin, dir, rng);
           r += cap > 0 ? Math.min(res.L[0], cap) : res.L[0];
           g += cap > 0 ? Math.min(res.L[1], cap) : res.L[1];
           b += cap > 0 ? Math.min(res.L[2], cap) : res.L[2];
           if (this.aovBuffers && res.firstHit) {
-            const p = (y * width + x) * 3;
+            const p = pixelIndex * 3;
             this.aovBuffers.albedo[p] += res.firstHit.albedo[0];
-            this.aovBuffers.albedo[p+1] += res.firstHit.albedo[1];
-            this.aovBuffers.albedo[p+2] += res.firstHit.albedo[2];
-            this.aovBuffers.normal[p] += res.firstHit.normal.x * .5 + .5;
-            this.aovBuffers.normal[p+1] += res.firstHit.normal.y * .5 + .5;
-            this.aovBuffers.normal[p+2] += res.firstHit.normal.z * .5 + .5;
-            this.aovBuffers.depth[y * width + x] += res.firstHit.t;
+            this.aovBuffers.albedo[p + 1] += res.firstHit.albedo[1];
+            this.aovBuffers.albedo[p + 2] += res.firstHit.albedo[2];
+            this.aovBuffers.normal[p] += res.firstHit.normal.x * 0.5 + 0.5;
+            this.aovBuffers.normal[p + 1] += res.firstHit.normal.y * 0.5 + 0.5;
+            this.aovBuffers.normal[p + 2] += res.firstHit.normal.z * 0.5 + 0.5;
+            this.aovBuffers.depth[pixelIndex] += res.firstHit.t;
           }
         }
-        const p = (y * width + x) * 3;
-        this.pixels[p] = r / samples;
-        this.pixels[p+1] = g / samples;
-        this.pixels[p+2] = b / samples;
+        const q = (lyRow + (x - xStart)) * 3;
+        const rr = r / samples, gg = g / samples, bb = b / samples;
+        out[q] = rr; out[q + 1] = gg; out[q + 2] = bb;
+        const p = pixelIndex * 3;
+        this.pixels[p] = rr; this.pixels[p + 1] = gg; this.pixels[p + 2] = bb;
         if (this.aovBuffers) {
-          const p3 = (y * width + x) * 3;
           for (let k = 0; k < 3; k++) {
-            this.aovBuffers.albedo[p3+k] /= samples;
-            this.aovBuffers.normal[p3+k] /= samples;
+            this.aovBuffers.albedo[p + k] /= samples;
+            this.aovBuffers.normal[p + k] /= samples;
           }
-          this.aovBuffers.depth[y * width + x] /= samples;
+          this.aovBuffers.depth[pixelIndex] /= samples;
         }
       }
     }
+    return out;
+  }
+
+  /** Render the full frame with temporal supersampling (deterministic per frame). */
+  render() {
+    this.renderRegion(0, 0, this.width, this.height);
     return this.pixels;
   }
 }

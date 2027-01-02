@@ -63,7 +63,7 @@ export const BITEXACT_FLAGS = [...INPUT_BITEXACT_FLAGS, ...OUTPUT_BITEXACT_FLAGS
  *        at quantization parameter qp (0..51, default 26) instead of MJPEG;
  *        container is then 'mp4-h264'.
  */
-export function encodeVideo(rgbFrames, { format = 'mp4', fps = 30, width, height, quality = 82, encoder = 'native', qp = 26 } = {}) {
+export function encodeVideo(rgbFrames, { format = 'mp4', fps = 30, width, height, quality = 82, encoder = 'native', qp = 26, audio = null } = {}) {
   if (!FORMATS.includes(format)) {
     throw new Error(`encodeVideo: unknown format "${format}". Supported: ${FORMATS.join(', ')}`);
   }
@@ -87,13 +87,13 @@ export function encodeVideo(rgbFrames, { format = 'mp4', fps = 30, width, height
     case 'mp4': {
       if (encoder === 'h264') {
         const enc = encodeH264(rgbFrames, { width, height, fps, qp });
-        const mp4 = muxMp4Avc(enc.slices, { sps: enc.sps, pps: enc.pps, width, height, fps });
-        return { data: mp4, container: 'mp4-h264', encoder: 'native-h264', frames: rgbFrames.length };
+        const mp4 = muxMp4Avc(enc.slices, { sps: enc.sps, pps: enc.pps, width, height, fps, audio });
+        return { data: mp4, container: audio ? 'mp4-h264-flac' : 'mp4-h264', encoder: 'native-h264', frames: rgbFrames.length, hasAudio: !!audio };
       }
       if (encoder !== 'native') throw new Error(`encodeVideo: unknown mp4 encoder "${encoder}" (use 'native' or 'h264')`);
       const jpegs = rgbFrames.map(f => encodeJpeg(f, width, height, { quality }));
-      const mp4 = muxMp4(jpegs, { width, height, fps });
-      return { data: mp4, container: 'mp4-mjpeg', encoder: 'native', frames: rgbFrames.length };
+      const mp4 = muxMp4(jpegs, { width, height, fps, audio });
+      return { data: mp4, container: audio ? 'mp4-mjpeg-flac' : 'mp4-mjpeg', encoder: 'native', frames: rgbFrames.length, hasAudio: !!audio };
     }
     case 'gif': {
       const delay = Math.max(20, Math.round(1000 / fps));

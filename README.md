@@ -11,59 +11,94 @@
   <img src="https://img.shields.io/badge/version-2.0.0-4f46e5?style=flat" alt="Version 2.0.0">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=flat" alt="Apache 2.0 License"></a>
   <img src="https://img.shields.io/badge/node-%3E%3D20-brightgreen?style=flat" alt="Node.js 20+">
-  <img src="https://img.shields.io/badge/path%20tracer-CPU%20Monte%20Carlo-0ea5e9?style=flat" alt="CPU Monte Carlo path tracer">
-  <img src="https://img.shields.io/badge/encoders-MP4%20%7C%20H.264%20%7C%20GIF%20%7C%20APNG-7c3aed?style=flat" alt="Built-in native video encoders">
+  <img src="https://img.shields.io/badge/3D%20%2B%20motion-24%20FPS%20%7C%20Tiled%20CPU%20Path%20Tracer-0ea5e9?style=flat" alt="24 FPS Branded Motion Graphics and Tiled CPU Path Tracer">
+  <img src="https://img.shields.io/badge/native%20media-H.264%20%2B%20FLAC%20Audio%20MP4-7c3aed?style=flat" alt="Built-in H.264 + FLAC Audio MP4 encoder">
   <img src="https://img.shields.io/badge/runtime%20deps-0-16a34a?style=flat" alt="Zero runtime dependencies">
 </p>
 
-<p align="center"><b>The open-source photorealistic 3D animation engine: path-trace, simulate, encode — on CPU.</b></p>
+<p align="center"><b>The open-source 3D motion-graphics &amp; path-tracing video engine: direct, composite, score, encode — on CPU.</b></p>
 
-<p align="center">Write a 3D scene. Seek any frame. Render photorealistic MP4 — no GPU, no FFmpeg, no browser required.</p>
+<p align="center">Branded product launches, kinetic 3D typography, glassmorphic motion UI, photorealistic path-traced worlds &amp; native sound-enabled H.264 MP4 — no GPU, no Blender, no FFmpeg required.</p>
 
 <p align="center">
-  <a href="#quick-start"><img src="docs/readme/cta-quickstart.svg" height="52" alt="Render your first 3D film"></a>&nbsp;&nbsp;
-  <a href="#made-with-godly-frames"><img src="docs/readme/cta-showcase.svg" height="52" alt="Watch the 3D Showcase"></a>
+  <a href="#quick-start"><img src="docs/readme/cta-quickstart.svg" height="52" alt="Render your first branded 3D film"></a>&nbsp;&nbsp;
+  <a href="#made-with-godly-frames"><img src="docs/readme/cta-showcase.svg" height="52" alt="Watch the 3D & Motion Showcase"></a>
 </p>
 
 <p align="center">
   <a href="#quick-start">Quickstart</a> ·
-  <a href="#made-with-godly-frames">Showcase</a> ·
-  <a href="#how-it-works">Scene API</a> ·
+  <a href="#made-with-godly-frames">Branded Motion Reels</a> ·
+  <a href="#path-traced-3d-worlds">Path-Traced 3D</a> ·
+  <a href="#how-it-works">Template &amp; Scene API</a> ·
   <a href="#godly-frames-vs-hyperframes">vs HyperFrames</a> ·
-  <a href="#agent-apis">Agent MCP & HTTP</a> ·
-  <a href="docs/CLI.md">CLI Docs</a> ·
-  <a href="https://github.com/QJMotsamai/GODLY-FRAMES/issues">Issues</a>
+  <a href="#agent-apis">Agent MCP &amp; HTTP</a> ·
+  <a href="docs/CLI.md">CLI Docs</a>
 </p>
 
 <p align="center">
-  <a href="docs/assets/godly-frames-hero.mp4">
-    <img src="docs/assets/godly-frames-hero.webp" width="820" alt="Godly Frames CPU Monte Carlo path-traced 3D character animation: glossy porcelain studio droid waving and blinking over a mirror obsidian turntable with refracting crystal glass and 24K gold orbs">
+  <a href="docs/assets/godly-frames-brand-launch.mp4">
+    <img src="docs/assets/godly-frames-brand-launch.webp" width="820" alt="Godly Frames 24 fps branded commercial product launch video featuring multi-shot 3D studio hardware, extruded 3D GODLY typography, kinetic headlines, frosted-glass metric cards, beat-synced audio waveform, and native H.264 + FLAC soundtrack">
   </a>
 </p>
 <p align="center">
-  <sub><b>100% rendered on CPU by Godly Frames' Monte Carlo path tracer</b> — GGX microfacets, glass refraction &amp; Cauchy dispersion, mirror reflections, soft area-light shadows, à-trous wavelet denoising, Bloom &amp; AgX tone mapping · <a href="docs/assets/godly-frames-hero.mp4">Watch MP4</a> · <a href="examples/readme-hero.mjs">Inspect scene source</a></sub>
+  <sub><b>24 FPS Commercial Brand Film rendered in one command by <code>godly template product-launch</code></b> — multi-shot 3D camera cuts, extruded 3D wordmark, frosted-glass motion-graphics cards, kinetic typography, beat-synced waveform &amp; native H.264 + FLAC soundtrack · <a href="docs/assets/godly-frames-brand-launch.mp4">Watch MP4 with sound</a> · <a href="examples/template-product-launch.mjs">Inspect source</a></sub>
 </p>
 
-Godly Frames is a free, open-source (**Apache 2.0**) deterministic **3D animation, path-tracing, and video engine** for people and AI agents. While HTML-first tools like HyperFrames animate flat web pages inside headless Chrome, Godly Frames renders **real physically based 3D worlds** — stylized Pixar-style characters, refractive crystal glass, brushed 24K gold, volumetric-style architectural portals, physics simulations, and procedural biology — directly on your CPU with **zero runtime dependencies**.
+Godly Frames is a free, open-source (**Apache 2.0**) deterministic **3D animation, branded motion-graphics, path-tracing, and sound-enabled video engine** for creators and AI agents. Combine **plug-and-play commercial motion graphics** (kinetic typography, frosted glassmorphic UI cards, animated charts, broadcast lower-thirds, whip-pan transitions) with **real physically based 3D worlds** (extruded 3D type, stylized characters, refractive crystal glass, brushed 24K gold, physics simulations) and **native H.264 + lossless FLAC audio MP4 muxing** — directly on your CPU with **zero runtime dependencies**.
 
-The contract is mathematical: **the same frame number always produces the exact same pixels**, forward or in reverse, verified by SHA-256 replay hashes (`godly verify`) and seek-order parity checks (`godly parity`). Native **MP4 (MJPEG or pure-JS H.264), GIF, APNG, PNG, and JPEG** encoders are built right in — so you can go from JavaScript or JSON to a finished video without installing a GPU driver, Blender, Chrome, or FFmpeg.
+The contract is mathematical: **the same frame number always produces the exact same pixels and audio samples**, forward or in reverse, verified by SHA-256 replay hashes (`godly verify`), multi-core tiled bit-exact parity (`--tiled`), and seek-order checks (`godly parity`). Native **H.264/AVC + FLAC audio MP4, MJPEG MP4, GIF, APNG, PNG, WAV, and FLAC** encoders are built right in — no GPU driver, Blender, Chrome, or FFmpeg required.
 
 **Contributer: qophe junior motsamai**
 
 ## Four ways to use it
 
-|                                      | Best for                                                                                                                                             | Start                                                                                          |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| **Local CLI (`godly`)**              | Path-traced or rasterized stills, PNG sequences, and native MP4 / H.264 / GIF / APNG video straight from `.mjs` scenes or typed JSON.                | `git clone https://github.com/QJMotsamai/GODLY-FRAMES.git && cd GODLY-FRAMES && npm run doctor` |
-| **AI coding agents (MCP & HTTP)**    | Letting Claude Code, Codex, Cursor, or custom agent pipelines submit async 3D render jobs, poll status, and retrieve finished MP4/GIF artifacts.     | `npm run agent:mcp` (stdio) or `npm run agent:http` (`0.0.0.0:8124`)                           |
-| **JavaScript 3D Scene API**          | Authoring custom 3D scenes, characters, rigs, PBR/glass materials, cloth/fluid/IK physics, and post-processing pipelines in plain ESM JavaScript.    | [`examples/readme-hero.mjs`](examples/readme-hero.mjs) · [How It Works](#how-it-works)         |
-| **Seekable HTML capture (optional)** | Motion graphics, UI demos, and decks when you *also* want HyperFrames-style seekable HTML/CSS/JS capture in the same toolchain.                      | [`examples/repo-showcase.html`](examples/repo-showcase.html) · [CLI Capture](docs/CLI.md)      |
+|                                      | Best for                                                                                                                                                   | Start                                                                                          |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| **One-command Brand Templates**      | Rendering 24 fps commercial launch films, kinetic 3D brand anthems, agency motion reels, and creator intros **with sound** straight from the CLI.         | `node src/cli/godly.mjs template product-launch --brand ACME --out out/launch.mp4`             |
+| **Local CLI (`godly`)**              | Multi-core tiled path-traced stills (`--tiled --workers 4`), PNG sequences, and native H.264 + FLAC audio MP4s (`--audio` / `--soundtrack`) from JS/JSON.  | `git clone https://github.com/QJMotsamai/GODLY-FRAMES.git && cd GODLY-FRAMES && npm run doctor` |
+| **AI coding agents (MCP & HTTP)**    | Letting Claude Code, Codex, Cursor, or custom agent pipelines submit async 3D &amp; motion-graphics jobs, poll status, and retrieve finished MP4 artifacts.| `npm run agent:mcp` (stdio) or `npm run agent:http` (`0.0.0.0:8124`)                           |
+| **JavaScript 3D + Motion API**       | Authoring custom 3D scenes, extruded 3D text, camera rigs, frosted-glass overlays, multi-track audio mixes, and physics sims in plain ESM JavaScript.      | [`src/templates/packs.js`](src/templates/packs.js) · [How It Works](#how-it-works)             |
 
 Zero runtime npm dependencies. Works out of the box on **Node.js 20+** on Linux, macOS, and Windows. Playwright/Chromium capture and FFmpeg masters are optional adapters, never prerequisites.
 
 ## Made with Godly Frames
 
-Every animation below is a **live, seamless 3D render produced directly by Godly Frames' built-in CPU Monte Carlo path tracer** — real ray-traced reflections, refractions, global illumination, soft shadows, à-trous denoising, Bloom, and AgX tone mapping. **Zero stock footage. Zero Blender. Zero GPU.**
+### Creative Branded Motion Graphics & 3D Templates (24 FPS + Native Sound)
+
+Every commercial reel below was generated in **one CLI command** by Godly Frames' built-in template packs — combining **multi-shot 3D direction, extruded 3D typography, anti-aliased kinetic headlines, frosted-glass UI overlays, and beat-synced native FLAC audio muxed straight into H.264 MP4**. **Zero After Effects. Zero Blender. Zero FFmpeg.**
+
+<table>
+<tr>
+  <td align="center" valign="bottom" width="50%">
+    <a href="docs/assets/godly-frames-brand-launch.mp4"><img src="docs/assets/godly-frames-brand-launch.webp" width="400" alt="24 fps Commercial Product Launch film with multi-shot 3D hardware reveal, frosted-glass KPI cards, extruded 3D brand lockup, and launch soundtrack"></a><br>
+    <b>Commercial Product Launch (<code>product-launch</code>)</b><br>
+    <sub><a href="examples/template-product-launch.mjs">source</a> · <a href="docs/assets/godly-frames-brand-launch.mp4">MP4 + Sound</a> · 24 fps · 3-shot cut · glass UI cards · 3D end-card</sub>
+  </td>
+  <td align="center" valign="bottom" width="50%">
+    <a href="docs/assets/godly-frames-brand-agency.mp4"><img src="docs/assets/godly-frames-brand-agency.webp" width="400" alt="24 fps Creative Agency Motion Graphics reel with frosted-glass hero card, animated metric bar race, glowing pills, and floating 3D sculpture"></a><br>
+    <b>Agency Motion Graphics Reel (<code>agency-motion-reel</code>)</b><br>
+    <sub><a href="examples/template-agency-motion.mjs">source</a> · <a href="docs/assets/godly-frames-brand-agency.mp4">MP4 + Sound</a> · 24 fps · frosted glass · animated bar race · agency synth</sub>
+  </td>
+</tr>
+<tr>
+  <td align="center" valign="bottom" width="50%">
+    <a href="docs/assets/godly-frames-brand-kinetic.mp4"><img src="docs/assets/godly-frames-brand-kinetic.webp" width="400" alt="24 fps Kinetic 3D Typography Anthem with extruded 3D letters slamming into frame with whip-pan cuts, neon halo rings, and lower-third titles"></a><br>
+    <b>Kinetic 3D Typography Anthem (<code>kinetic-3d-brand</code>)</b><br>
+    <sub><a href="examples/template-kinetic-brand.mjs">source</a> · <a href="docs/assets/godly-frames-brand-kinetic.mp4">MP4 + Sound</a> · 24 fps · extruded 3D text · whip-pan cuts · cyber audio</sub>
+  </td>
+  <td align="center" valign="bottom" width="50%">
+    <a href="docs/assets/godly-frames-brand-creator.mp4"><img src="docs/assets/godly-frames-brand-creator.webp" width="400" alt="24 fps 3D Mascot and Creator Brand Intro with waving studio droid, branded title lockup, animated metric badge, and broadcast lower-third"></a><br>
+    <b>3D Mascot &amp; Creator Intro (<code>character-brand-intro</code>)</b><br>
+    <sub><a href="examples/template-character-brand.mjs">source</a> · <a href="docs/assets/godly-frames-brand-creator.mp4">MP4 + Sound</a> · 24 fps · animated 3D rig · lower-third · playful sting</sub>
+  </td>
+</tr>
+</table>
+
+<p align="center"><sub>Click any reel to open its sound-enabled <b>H.264 + FLAC MP4</b>, or customize it in one command: <code>node src/cli/godly.mjs template product-launch --brand YOURBRAND --headline "YOUR STORY"</code></sub></p>
+
+### Path-Traced 3D Worlds
+
+Need full **Monte Carlo ray-traced optics**? Godly Frames also includes a **flat TypedArray BVH &amp; multi-core tiled CPU path tracer** with GGX microfacets, glass refraction &amp; Cauchy dispersion, mirror reflections, soft area-light shadows, à-trous wavelet denoising, Bloom, and AgX tone mapping:
 
 <table>
 <tr>
@@ -102,66 +137,70 @@ Every animation below is a **live, seamless 3D render produced directly by Godly
 </tr>
 </table>
 
-<p align="center"><sub>Click any animation to open its native MP4 render, or click <code>source</code> to inspect the deterministic JavaScript scene that generated it.</sub></p>
-
 ## What you can make
 
-| What you want to render | Included example | Engine capabilities behind it |
-| ----------------------- | ---------------- | ----------------------------- |
-| **Stylized & Pixar-style 3D character animation** | [`examples/readme-hero.mjs`](examples/readme-hero.mjs), [`examples/character.mjs`](examples/character.mjs) | Articulated rigs, skinning, procedural anatomy/skin, expressive posing, camera moves |
-| **Photorealistic luxury product & optical glass reels** | [`examples/showcase-luxury.mjs`](examples/showcase-luxury.mjs), [`examples/showcase.mjs`](examples/showcase.mjs) | GGX microfacets, metallic/clearcoat, refractive transmission, Cauchy dispersion, softboxes |
-| **Miniature 3D worlds, dioramas & sci-fi sequences** | [`examples/showcase-orrery.mjs`](examples/showcase-orrery.mjs), [`examples/showcase-terrarium.mjs`](examples/showcase-terrarium.mjs), [`examples/showcase-monolith.mjs`](examples/showcase-monolith.mjs) | Area/point/emissive lighting, BVH ray acceleration, mirror floors, Bloom & AgX tone mapping |
-| **Physics, kinetic sculptures & particle/cloth/fluid sims** | [`examples/showcase-kinetic.mjs`](examples/showcase-kinetic.mjs), [`examples/simulation.mjs`](examples/simulation.mjs) | Fixed-step deterministic simulation, XPBD/PBD cloth, curl-noise flow, grid fluids, IK |
-| **Photorealistic portraits & procedural biology** | [`examples/portrait.mjs`](examples/portrait.mjs) | Subsurface scattering (SSS), hemoglobin Beer-Lambert absorption, pores, veins, iris fibers |
-| **Motion graphics & seekable HTML compositions** | [`examples/motion-graphic.mjs`](examples/motion-graphic.mjs), [`examples/repo-showcase.html`](examples/repo-showcase.html) | Springs, timelines, shot direction, optional Chromium capture + native encoders |
-| **Agent-generated videos from JSON or RFC 6902 patches** | [`examples/scene.json`](examples/scene.json), [`examples/typed-scene.mjs`](examples/typed-scene.mjs) | JSON Schema validation, typed errors, deterministic patch replay, HTTP & MCP servers |
+| What you want to render | Included example / template | Engine capabilities behind it |
+| ----------------------- | --------------------------- | ----------------------------- |
+| **Branded commercial launch films &amp; motion UI** | `godly template product-launch`, [`examples/template-product-launch.mjs`](examples/template-product-launch.mjs) | Multi-shot camera director, frosted-glass KPI cards, kinetic headlines, native FLAC soundtrack |
+| **Creative agency reels &amp; animated data/charts** | `godly template agency-motion-reel`, [`examples/template-agency-motion.mjs`](examples/template-agency-motion.mjs) | Glassmorphic cards, animated bar races, pill badges, audio waveforms, 3D backdrop sculptures |
+| **Extruded 3D kinetic typography anthems** | `godly template kinetic-3d-brand`, [`examples/template-kinetic-brand.mjs`](examples/template-kinetic-brand.mjs) | Real 3D extruded bevel typography (`addText3D`), per-letter spring pop-in, whip-pan camera cuts |
+| **Stylized 3D mascots &amp; creator intros** | `godly template character-brand-intro`, [`examples/readme-hero.mjs`](examples/readme-hero.mjs) | Articulated rigs, expressive posing, broadcast lower-thirds, synced synth sting |
+| **Photorealistic luxury product &amp; optical glass reels** | [`examples/showcase-luxury.mjs`](examples/showcase-luxury.mjs), [`examples/showcase-orrery.mjs`](examples/showcase-orrery.mjs) | Flat TypedArray BVH, multi-core `--tiled` path tracing, GGX, Cauchy dispersion, à-trous denoiser |
+| **Physics, kinetic sculptures &amp; procedural biology** | [`examples/showcase-kinetic.mjs`](examples/showcase-kinetic.mjs), [`examples/portrait.mjs`](examples/portrait.mjs) | Fixed-step XPBD cloth, fluid, curl-noise flow, IK, subsurface scattering &amp; procedural skin |
+| **Agent-generated videos from JSON or RFC 6902 patches** | [`examples/scene.json`](examples/scene.json), [`examples/typed-scene.mjs`](examples/typed-scene.mjs) | JSON Schema validation, typed errors, deterministic patch replay, HTTP &amp; MCP servers |
 
 ## Quick start
 
-Clone the repository and render a photorealistic path-traced 3D still or MP4 right on your CPU — no GPU, no FFmpeg, and no browser download needed.
+Clone the repository and render a 24 fps branded video **with sound** or a multi-core path-traced 3D still right on your CPU — zero GPU, zero FFmpeg, zero browser required.
 
 ```bash
 git clone https://github.com/QJMotsamai/GODLY-FRAMES.git
 cd GODLY-FRAMES
-npm test          # verify deterministic core & encoders
+npm test          # 85/85 deterministic core, tiled BVH, audio muxer & template tests
 npm run doctor    # check runtime environment
 ```
 
-### Render a photorealistic path-traced 3D still
+### 1. Render a 24 FPS branded video WITH SOUND in one command
 
 ```bash
-node scripts/render-frame.mjs examples/readme-hero.mjs \
-  --mode path --width 960 --height 540 --samples 16 --bounces 4 \
-  --out out/hero-pathtraced.png
+# List all plug-and-play branded templates
+node src/cli/godly.mjs template --list
+
+# Render a 24 fps commercial product launch film (H.264 video + native lossless FLAC audio, zero FFmpeg!)
+node src/cli/godly.mjs template product-launch \
+  --brand ACME --headline "SHIP IN 3D" --fps 24 --width 640 --height 360 \
+  --out out/acme-launch.mp4
+
+# Render an extruded 3D kinetic typography anthem with your own words
+node src/cli/godly.mjs template kinetic-3d-brand \
+  --brand ACME --words "BUILD,BOLD,BRANDS" --fps 24 \
+  --out out/acme-kinetic.mp4
 ```
 
-### Render a complete 3D animation to native MP4 (zero FFmpeg)
+### 2. Render any scene with native audio (`--audio` or `--soundtrack`)
 
 ```bash
-# Fast deterministic raster preview (renders in seconds)
+# Attach a procedural beat-synced studio soundtrack (launch | cyber | agency | playful)
+node src/cli/godly.mjs video examples/template-agency-motion.mjs \
+  --fps 24 --width 640 --height 360 --encoder h264 --soundtrack agency \
+  --out out/agency-reel.mp4
+
+# Or mux your own custom WAV voiceover / music track natively into H.264 MP4 (still zero FFmpeg!)
 node src/cli/godly.mjs video examples/readme-hero.mjs \
-  --mode raster --width 640 --height 360 --fps 12 --duration 3 \
-  --format mp4 --out out/hero-fast.mp4
-
-# Full photorealistic CPU Monte Carlo path-traced sequence + native MP4
-node scripts/render-readme-animation.mjs \
-  --scene examples/readme-hero.mjs --mode path \
-  --width 560 --height 315 --fps 10 --duration 3 --samples 8 --bounces 4 \
-  --out out/hero-frames
-
-node src/cli/godly.mjs video out/hero-frames --fps 10 --format mp4 --out out/hero-pathtraced.mp4
-
-# Pure-JavaScript H.264/AVC MP4 track (still zero FFmpeg)
-node src/cli/godly.mjs video out/hero-frames --fps 10 --format mp4 --encoder h264 --out out/hero-h264.mp4
+  --fps 24 --encoder h264 --audio path/to/voiceover.wav \
+  --out out/hero-voiced.mp4
 ```
 
-### Prove frame-for-frame determinism
+### 3. Multi-core tiled CPU path tracing (bit-exact parallel speedup)
 
 ```bash
-# Renders forward and in reverse through fresh scene instances, asserting identical SHA-256 hashes
-node src/cli/godly.mjs verify examples/readme-hero.mjs --frames 6 --width 160 --height 90 --mode raster
+# Multi-core worker_threads tiled path tracing (bit-for-bit identical to single-threaded PathTracer)
+node src/cli/godly.mjs still examples/readme-hero.mjs \
+  --mode path --tiled --workers 4 --width 960 --height 540 --samples 16 --bounces 4 \
+  --out out/hero-pathtraced.png
 
-# Verifies seek-order & parallel worker parity
+# Prove frame-for-frame cryptographic determinism (forward vs reverse SHA-256)
+node src/cli/godly.mjs verify examples/readme-hero.mjs --frames 6 --width 160 --height 90 --mode raster
 node src/cli/godly.mjs parity examples/readme-hero.mjs --frames 6 --width 160 --height 90 --mode raster
 ```
 
@@ -169,86 +208,82 @@ See [`docs/CLI.md`](docs/CLI.md) for every command and [`docs/DETERMINISM.md`](d
 
 ## How It Works
 
-Every scene is a pure, deterministic JavaScript function of `time` (or a validated JSON scene document). Godly Frames builds a BVH over the world-space geometry, traces rays with low-discrepancy R2/Halton sampling (or z-buffer rasterizes for fast previews), runs an edge-preserving **à-trous wavelet denoiser**, composites **Bloom & Vignette**, tone-maps through **AgX**, and encodes straight to **MP4 / H.264 / GIF / APNG / PNG**.
+Combine **3D scenes**, **extruded 3D typography**, **camera rigs**, **frosted-glass motion graphics**, and **native multi-track audio** in plain ESM JavaScript:
 
 ```js
-import { Scene, Camera, Mesh, Material, Light, sphereGeometry, planeGeometry } from './src/core/scene.js';
-import { V, Mat4, TAU } from './src/core/math.js';
+import {
+  Scene, Material, Light, planeGeometry,
+  addText3D, dollyReveal, drawKineticHeadline, drawMetricCard,
+  renderSoundtrack, renderStill, encodeVideo,
+} from './src/index.js';
+import { V } from './src/core/math.js';
 
-export function createScene({ time = 0 } = {}) {
-  const u = (time / 3) * TAU;
-  const scene = new Scene({
-    camera: new Camera({ position: V(Math.sin(u) * 4.5, 1.8, Math.cos(u) * 4.5), target: V(0, 1, 0), fov: 34 }),
-    background: [0.01, 0.016, 0.036],
-    envIntensity: 0.35,
-  });
+const fps = 24, duration = 3, frames = fps * duration, width = 640, height = 360;
+const gold = new Material({ albedo: [1, 0.82, 0.36], metallic: 0.5, roughness: 0.16, emission: [0.25, 0.15, 0.03] });
+const cyan = new Material({ albedo: [0.2, 0.92, 1.0], emission: [0.3, 1.8, 2.6], roughness: 0.15 });
 
-  // Mirror-gloss obsidian floor
-  scene.add(new Mesh(planeGeometry(30, 30), new Material({
-    albedo: [0.02, 0.025, 0.04], metallic: 0.5, roughness: 0.08, coat: 1.0,
-  })));
+const rgbFrames = [];
+for (let f = 0; f < frames; f++) {
+  const time = f / fps;
+  const scene = new Scene({ camera: dollyReveal(time / duration, { target: V(0, 1.2, 0) }), background: [0.01, 0.016, 0.036] });
+  scene.add(planeGeometry(30, 30));
+  addText3D(scene, 'GODLY', { material: gold, accentMaterial: cyan, height: 1.1, depth: 0.32, position: V(0, 1.25, 0) });
+  scene.addLight(new Light({ type: 'area', position: V(-3.5, 4.5, 4), target: V(0, 1.2, 0), intensity: 320, radius: 1.6 }));
 
-  // Refracting crystal glass sphere with Cauchy spectral dispersion
-  const crystal = new Mesh(sphereGeometry(0.65, 24, 32), new Material({
-    albedo: [0.99, 0.995, 1.0], roughness: 0.015, transmission: 0.97, ior: 1.54, dispersion: 0.06,
-  }));
-  crystal.transform = Mat4.translation(0, 1.0 + Math.sin(u) * 0.12, 0);
-  scene.add(crystal);
-
-  scene.addLight(new Light({
-    type: 'area', position: V(-3.5, 4.5, 3.8), target: V(0, 1, 0), color: [1, 0.85, 0.62], intensity: 360, radius: 1.6,
-  }));
-  return scene.seek(time);
+  const { rgb } = renderStill(scene.seek(time), { mode: 'raster', width, height, time });
+  drawKineticHeadline(rgb, width, height, 'BUILT FOR CINEMA', width / 2, height - 92, time / 1.2, { size: 30, align: 'center' });
+  drawMetricCard(rgb, width, height, { x: 24, y: 24, width: 170, height: 68, label: 'OUTPUT', value: '24 FPS + FLAC', progress: time });
+  rgbFrames.push(rgb);
 }
+
+const audio = renderSoundtrack({ duration, style: 'launch', sampleRate: 44100 });
+const mp4 = encodeVideo(rgbFrames, { format: 'mp4', encoder: 'h264', fps, width, height, audio });
 ```
 
-Open any of the 6 showcase modules under [`examples/`](examples/) to see full multi-material lighting, character rigs, and seamless loops.
+Open [`src/templates/packs.js`](src/templates/packs.js) or any of the 10 runnable modules under [`examples/`](examples/) to explore complete branded commercial reels and path-traced 3D worlds.
 
 ## Why Godly Frames beats HTML-only video renderers
 
-- **True physically based 3D, not CSS workarounds.** Real ray-traced glass refraction, Cauchy dispersion, mirror reflections, soft area-light shadows, subsurface scattering, and global illumination — impossible to fake convincingly with DOM layers.
-- **Photorealistic OR stylized — same engine.** Render Pixar-style characters, Monument-Valley dioramas, luxury commercial glass & gold, or cyberpunk architecture from one compact codebase.
-- **Zero-dependency CPU core.** No GPU, no CUDA, no Blender installation, no headless Chrome, and no FFmpeg required for the full 3D-to-MP4 pipeline.
-- **Built-in à-trous wavelet denoiser + cinema post-FX.** Clean path-traced frames at low sample counts, followed by mipmap Bloom, Vignette, and AgX / ACES Filmic tone mapping.
+- **Branded motion graphics + real 3D in one engine.** Combine frosted glassmorphic UI cards, kinetic typography, animated charts, and broadcast lower-thirds directly on top of extruded 3D text, characters, and ray-traced optics.
+- **Native H.264 video + lossless FLAC audio MP4 (zero FFmpeg).** Built-in pure-JS WAV decoder, multi-track `AudioTimeline` mixer with voiceover ducking, procedural studio soundtracks, RFC 9639 FLAC encoder, and two-track ISO-BMFF `avc1` + `fLaC`/`dfLa` MP4 muxer.
+- **Fast multi-core CPU rendering.** Flat TypedArray BVH with front-to-back traversal + `worker_threads` tiled path tracing (`--tiled --workers N`) delivering bit-exact parallel speedups alongside a fast 24–30 fps deterministic rasterizer.
+- **Built-in à-trous wavelet denoiser + cinema post-FX.** Clean path-traced frames at low sample counts, followed by mipmap Bloom, Vignette, cut flashes, and AgX / ACES Filmic tone mapping.
 - **Cryptographic determinism.** `godly verify` and `godly parity` prove frame-exact reproducibility across forward/reverse seeks and multi-worker runs.
-- **Built-in native media encoders.** Pure-JavaScript MP4 (MJPEG & H.264/AVC), GIF, APNG, PNG, and JPEG encoders included out of the box.
-- **Native Agent APIs (MCP + HTTP).** First-class stdio MCP server and REST job queue so coding agents can generate, patch, verify, and download 3D animations autonomously.
+- **Native Agent APIs (MCP + HTTP).** First-class stdio MCP server and REST job queue so coding agents can generate, patch, verify, and download sound-enabled MP4 animations autonomously.
 
 ## Godly Frames vs HyperFrames
 
-HyperFrames turns seekable HTML pages into MP4 video via headless Chrome and FFmpeg. Godly Frames is built for **true photorealistic and stylized 3D animation** — while still supporting optional seekable HTML capture when you want both in one engine.
+HyperFrames turns seekable HTML pages into MP4 video via headless Chrome and FFmpeg. Godly Frames delivers **commercial branded motion graphics, real 3D path tracing, and native sound-enabled MP4 encoding** with zero external binaries — while still supporting optional seekable HTML capture when you want both.
 
 | Capability | **Godly Frames 2.0** | **HyperFrames** |
 | ---------- | -------------------- | --------------- |
-| **Core rendering engine** | **Native CPU Monte Carlo Path Tracer + Z-Buffer Rasterizer** | Headless Chrome DOM/Canvas/WebGL capture |
-| **Photorealistic 3D lighting** | **Built-in GGX, glass refraction, dispersion, SSS, mirror reflections, area shadows** | Depends on external Three.js / WebGL scenes inside HTML |
-| **Denoising & Cinema Post-FX** | **Built-in 4-level à-trous denoiser, Bloom, Vignette, AgX & ACES tone mapping** | External shaders / CSS filters |
-| **Physics & Procedural Biology** | **Built-in XPBD cloth, fluid, curl-noise flow, IK, procedural skin/anatomy** | External JS libraries |
-| **Zero-dependency MP4 / H.264** | **Yes — native pure-JS MP4 (MJPEG & H.264), GIF, APNG, PNG encoders** | Requires FFmpeg + headless Chrome |
-| **Deterministic proofs** | **Built-in `godly verify` (forward/reverse SHA-256) & `godly parity` harness** | Seek contract & golden baselines |
-| **Typed scene & patch API** | **JSON Schema validation + RFC 6902 scene patches** | HTML files + skills |
+| **Core rendering engine** | **Multi-core Tiled CPU Path Tracer + 24 FPS Rasterizer + Native Motion-Graphics Engine** | Headless Chrome DOM/Canvas/WebGL capture |
+| **Branded motion graphics &amp; 3D templates** | **Built-in one-command templates (`godly template`): product launch, agency reel, 3D kinetic type, mascot intro** | HTML/CSS templates + skills |
+| **Photorealistic 3D lighting** | **Built-in GGX, glass refraction, Cauchy dispersion, SSS, mirror reflections, area shadows** | Depends on external Three.js / WebGL scenes inside HTML |
+| **Native audio &amp; MP4 muxing** | **Pure-JS H.264/AVC + lossless FLAC audio MP4 (`avc1` + `fLaC`), WAV mixer &amp; studio synth — zero FFmpeg** | Requires FFmpeg + headless Chrome |
+| **Denoising &amp; Cinema Post-FX** | **Built-in 4-level à-trous denoiser, Bloom, Vignette, AgX &amp; ACES tone mapping** | External shaders / CSS filters |
+| **Physics &amp; Procedural Biology** | **Built-in XPBD cloth, fluid, curl-noise flow, IK, procedural skin/anatomy** | External JS libraries |
+| **Deterministic proofs** | **Built-in `godly verify` (forward/reverse SHA-256) &amp; `godly parity` + bit-exact tiled workers** | Seek contract &amp; golden baselines |
 | **Agent integration** | **Local MCP stdio server + REST HTTP render service + CLI** | Agent skills + CLI + cloud Studio |
-| **Hosted web studio & registry** | Local-first open-source core (no account or credits needed) | Hosted browser/desktop Studio, block registry & paid cloud credits |
+| **Hosted web studio &amp; registry** | Local-first open-source core (no account or credits needed) | Hosted browser/desktop Studio, block registry &amp; paid cloud credits |
 
-**The bottom line:** if you want a hosted drag-and-drop web video editor for social clips and captions, HyperFrames Studio is built for that. If you want **genuinely photorealistic or stylized 3D animation, real ray-traced optics, physics, cryptographic determinism, and zero-dependency local/agent rendering with no cloud credits**, Godly Frames beats it hands down. See [`docs/COMPARE.md`](docs/COMPARE.md) for the full technical matrix.
+See [`docs/COMPARE.md`](docs/COMPARE.md) for the full technical matrix.
 
 ## The Godly Frames Stack
 
 | Subsystem | Location | What it provides |
 | --------- | -------- | ---------------- |
-| **Path Tracer & BVH** | [`src/core/pathtracer.js`](src/core/pathtracer.js), [`src/core/bvh.js`](src/core/bvh.js) | Monte Carlo ray tracing, GGX, NEE, Cauchy dispersion, Beer-Lambert absorption, SSS, caustics, DOF |
-| **Rasterizer & Composer** | [`src/render/rasterizer.js`](src/render/rasterizer.js), [`src/render/composer.js`](src/render/composer.js), [`src/render/denoise.js`](src/render/denoise.js) | Fast deterministic z-buffer rasterizer, à-trous wavelet denoiser, Bloom, Vignette, AgX/ACES |
-| **Scene Graph & Schema** | [`src/core/scene.js`](src/core/scene.js), [`src/core/schema.js`](src/core/schema.js), [`src/core/patch.js`](src/core/patch.js) | Cameras, lights, geometries, LBS/DQS skinning, JSON Schema validation, RFC 6902 patches |
-| **Physics & Biology** | [`src/phys/`](src/phys/), [`src/bio/`](src/bio/) | XPBD/PBD cloth, grid fluid, curl-noise flow, IK, procedural skin profiles, pores, veins, iris |
-| **Direction & Motion** | [`src/director/`](src/director/), [`src/core/timeline.js`](src/core/timeline.js) | Shot specs, camera moves, clip timelines, easing, spring physics |
-| **Native Encoders** | [`src/render/mp4.js`](src/render/mp4.js), [`src/render/h264.js`](src/render/h264.js), [`src/render/gif.js`](src/render/gif.js), [`src/render/apng.js`](src/render/apng.js), [`src/render/png.js`](src/render/png.js) | Pure-JavaScript MP4 (MJPEG & H.264), GIF89a, APNG, PNG, and JPEG encoding |
-| **Verification Harness** | [`src/core/verify.js`](src/core/verify.js), [`src/render/parity.js`](src/render/parity.js) | Forward/reverse SHA-256 frame verification and worker/seek parity checks |
-| **CLI & Agent Servers** | [`src/cli/godly.mjs`](src/cli/godly.mjs), [`src/cli/agent.mjs`](src/cli/agent.mjs), [`src/agent/`](src/agent/) | `godly` CLI, `godly-agent` HTTP REST API, and stdio MCP server |
-| **Optional Adapters** | [`src/render/capture.js`](src/render/capture.js), [`integrations/`](integrations/) | Seekable Chromium HTML capture, optional FFmpeg H.264 masters, upstream references |
+| **Branded Templates &amp; Motion Graphics** | [`src/templates/packs.js`](src/templates/packs.js), [`src/templates/motionGraphics.js`](src/templates/motionGraphics.js), [`src/templates/typography3d.js`](src/templates/typography3d.js), [`src/templates/cameras.js`](src/templates/cameras.js) | One-command branded reels, extruded 3D text, camera rigs, frosted glass panels, kinetic headlines, KPI cards, waveforms, lower-thirds |
+| **Native Audio Engine** | [`src/audio/wav.js`](src/audio/wav.js), [`src/audio/flac.js`](src/audio/flac.js), [`src/audio/mixer.js`](src/audio/mixer.js), [`src/audio/synth.js`](src/audio/synth.js) | Pure-JS WAV codec, RFC 9639 FLAC encoder, multi-track `AudioTimeline` with voiceover ducking, beat-synced procedural studio soundtracks |
+| **Tiled Path Tracer &amp; Flat BVH** | [`src/core/bvh.js`](src/core/bvh.js), [`src/core/pathtracer.js`](src/core/pathtracer.js), [`src/render/tiledPathTracer.js`](src/render/tiledPathTracer.js) | Cache-friendly TypedArray BVH, `worker_threads` tiled parallel rendering with bit-exact parity, GGX, dispersion, SSS, DOF |
+| **Rasterizer &amp; Composer** | [`src/render/rasterizer.js`](src/render/rasterizer.js), [`src/render/composer.js`](src/render/composer.js), [`src/render/denoise.js`](src/render/denoise.js) | Fast 24–30 fps z-buffer rasterizer, à-trous wavelet denoiser, Bloom, Vignette, AgX/ACES |
+| **Native Media Encoders** | [`src/render/mp4.js`](src/render/mp4.js), [`src/render/h264.js`](src/render/h264.js), [`src/render/gif.js`](src/render/gif.js), [`src/render/apng.js`](src/render/apng.js), [`src/render/png.js`](src/render/png.js) | Pure-JS two-track MP4 (`avc1` H.264 + `fLaC` audio, or MJPEG + `fLaC`), GIF89a, APNG, PNG, JPEG |
+| **Scene Graph, Physics &amp; Biology** | [`src/core/scene.js`](src/core/scene.js), [`src/core/schema.js`](src/core/schema.js), [`src/phys/`](src/phys/), [`src/bio/`](src/bio/) | LBS/DQS skinning, JSON Schema + RFC 6902 patches, XPBD cloth, fluid, flow, IK, procedural skin/anatomy |
+| **Verification, CLI &amp; Agent APIs** | [`src/core/verify.js`](src/core/verify.js), [`src/cli/godly.mjs`](src/cli/godly.mjs), [`src/agent/`](src/agent/) | Forward/reverse SHA-256 verification, `godly` CLI (`template`, `video`, `still`, `verify`), HTTP REST &amp; MCP stdio servers |
 
 | Binary | Entry point | Purpose |
 | ------ | ----------- | ------- |
-| `godly` | `src/cli/godly.mjs` | `still`, `render`, `video`, `capture`, `validate`, `lint`, `verify`, `parity`, `check`, `doctor` |
+| `godly` | `src/cli/godly.mjs` | `template`, `still`, `render`, `video`, `capture`, `validate`, `lint`, `verify`, `parity`, `check`, `doctor` |
 | `godly-agent` | `src/cli/agent.mjs` | Start the `http` render job server or `mcp` stdio tool server |
 
 > **Distribution note:** Godly Frames is distributed directly from this Git repository (not currently published to the public npm registry). Clone and run directly with Node.js 20+.
@@ -280,12 +315,12 @@ curl -X POST http://127.0.0.1:8124/api/render \
   -H 'Content-Type: application/json' \
   -d '{
     "repo_path": "/absolute/path/to/GODLY-FRAMES",
-    "entry": "examples/readme-hero.mjs",
+    "entry": "examples/template-product-launch.mjs",
     "kind": "scene",
     "format": "mp4",
-    "frames": 24,
+    "frames": 48,
     "width": 560,
-    "height": 315,
+    "height": 314,
     "async": true
   }'
 ```
@@ -294,12 +329,12 @@ Poll the returned `/api/jobs/:id` endpoint until completed, then download the re
 
 ## CPU & optional MAGI-1 scope
 
-The entire built-in path tracer, rasterizer, denoiser, biology, textures, physics, and native video encoders run **100% on CPU**. Optional upstream reference code for MAGI-1 is included under `vendor/upstream/` alongside a deterministic chunk-scheduling adapter and CPU procedural fallback; **no MAGI-1 GPU weights are bundled, and native CPU inference of those weights is not claimed**.
+The entire built-in tiled path tracer, rasterizer, motion-graphics renderer, audio synthesizer/FLAC encoder, denoiser, biology, textures, physics, and native H.264 MP4 encoders run **100% on CPU**. Optional upstream reference code for MAGI-1 is included under `vendor/upstream/` alongside a deterministic chunk-scheduling adapter and CPU procedural fallback; **no MAGI-1 GPU weights are bundled, and native CPU inference of those weights is not claimed**.
 
 ## Documentation & Community
 
 - [CLI Reference](docs/CLI.md) · [Architecture](docs/ARCHITECTURE.md) · [Workflow](docs/WORKFLOW.md)
-- [Determinism](docs/DETERMINISM.md) · [Science & Optics](docs/SCIENCE.md) · [Procedural Textures](docs/TEXTURES.md)
+- [Determinism](docs/DETERMINISM.md) · [Science &amp; Optics](docs/SCIENCE.md) · [Procedural Textures](docs/TEXTURES.md)
 - [Honest Comparison Matrix](docs/COMPARE.md) · [Asset Provenance](docs/assets/README.md) · [Third-Party Notices](THIRD_PARTY.md)
 - [Repository](https://github.com/QJMotsamai/GODLY-FRAMES) · [GitHub Issues](https://github.com/QJMotsamai/GODLY-FRAMES/issues)
 
