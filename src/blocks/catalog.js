@@ -385,10 +385,10 @@ export const COMPOSITION_PRESETS = {
     captionsSrt: SAMPLE_SRT,
     clips: [
       { id: 'c1', blockId: 'webgl-aurora-hero', duration: 3.4, transition: 'cut', props: { ...BLOCK_MAP['webgl-aurora-hero'].defaultProps } },
-      { id: 'c2', blockId: 'browser-product-mockup', duration: 3.4, transition: 'slide', props: { ...BLOCK_MAP['browser-product-mockup'].defaultProps } },
-      { id: 'c3', blockId: 'hybrid-pathtraced-3d', duration: 3.6, transition: 'zoom', props: { ...BLOCK_MAP['hybrid-pathtraced-3d'].defaultProps } },
-      { id: 'c4', blockId: 'revenue-chart-growth', duration: 3.2, transition: 'fade', props: { ...BLOCK_MAP['revenue-chart-growth'].defaultProps } },
-      { id: 'c5', blockId: 'cta-endcard-lockup', duration: 3.0, transition: 'fade', props: { ...BLOCK_MAP['cta-endcard-lockup'].defaultProps } },
+      { id: 'c2', blockId: 'browser-product-mockup', duration: 3.4, transition: 'whip-pan', props: { ...BLOCK_MAP['browser-product-mockup'].defaultProps } },
+      { id: 'c3', blockId: 'hybrid-pathtraced-3d', duration: 3.6, transition: 'blur-zoom', props: { ...BLOCK_MAP['hybrid-pathtraced-3d'].defaultProps } },
+      { id: 'c4', blockId: 'revenue-chart-growth', duration: 3.2, transition: '3d-flip', props: { ...BLOCK_MAP['revenue-chart-growth'].defaultProps } },
+      { id: 'c5', blockId: 'cta-endcard-lockup', duration: 3.0, transition: 'iris-wipe', props: { ...BLOCK_MAP['cta-endcard-lockup'].defaultProps } },
     ],
   },
   'tiktok-viral-9x16': {
@@ -414,8 +414,8 @@ Real web fonts, WebGL shaders, karaoke captions, and ray-traced 3D — totally f
 `,
     clips: [
       { id: 'v1', blockId: 'social-hook-vertical', duration: 2.8, transition: 'cut', props: { ...BLOCK_MAP['social-hook-vertical'].defaultProps } },
-      { id: 'v2', blockId: 'bento-feature-grid', duration: 3.1, transition: 'zoom', props: { ...BLOCK_MAP['bento-feature-grid'].defaultProps } },
-      { id: 'v3', blockId: 'cta-endcard-lockup', duration: 3.1, transition: 'slide', props: { ...BLOCK_MAP['cta-endcard-lockup'].defaultProps } },
+      { id: 'v2', blockId: 'bento-feature-grid', duration: 3.1, transition: 'whip-pan', props: { ...BLOCK_MAP['bento-feature-grid'].defaultProps } },
+      { id: 'v3', blockId: 'cta-endcard-lockup', duration: 3.1, transition: 'glitch-cut', props: { ...BLOCK_MAP['cta-endcard-lockup'].defaultProps } },
     ],
   },
   'agency-showreel-1080p': {
@@ -430,10 +430,10 @@ Real web fonts, WebGL shaders, karaoke captions, and ray-traced 3D — totally f
     captionsSrt: '',
     clips: [
       { id: 'a1', blockId: 'kinetic-split-headline', duration: 3.0, transition: 'cut', props: { ...BLOCK_MAP['kinetic-split-headline'].defaultProps } },
-      { id: 'a2', blockId: 'webgl-3d-holo-stage', duration: 3.4, transition: 'zoom', props: { ...BLOCK_MAP['webgl-3d-holo-stage'].defaultProps } },
-      { id: 'a3', blockId: 'bento-feature-grid', duration: 3.4, transition: 'slide', props: { ...BLOCK_MAP['bento-feature-grid'].defaultProps } },
-      { id: 'a4', blockId: 'testimonial-spotlight', duration: 3.2, transition: 'fade', props: { ...BLOCK_MAP['testimonial-spotlight'].defaultProps } },
-      { id: 'a5', blockId: 'cta-endcard-lockup', duration: 2.8, transition: 'fade', props: { ...BLOCK_MAP['cta-endcard-lockup'].defaultProps } },
+      { id: 'a2', blockId: 'webgl-3d-holo-stage', duration: 3.4, transition: 'iris-wipe', props: { ...BLOCK_MAP['webgl-3d-holo-stage'].defaultProps } },
+      { id: 'a3', blockId: 'bento-feature-grid', duration: 3.4, transition: 'whip-pan', props: { ...BLOCK_MAP['bento-feature-grid'].defaultProps } },
+      { id: 'a4', blockId: 'testimonial-spotlight', duration: 3.2, transition: '3d-flip', props: { ...BLOCK_MAP['testimonial-spotlight'].defaultProps } },
+      { id: 'a5', blockId: 'cta-endcard-lockup', duration: 2.8, transition: 'blur-zoom', props: { ...BLOCK_MAP['cta-endcard-lockup'].defaultProps } },
     ],
   },
   'product-demo-code': {

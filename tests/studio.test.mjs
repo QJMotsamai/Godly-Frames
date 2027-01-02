@@ -82,6 +82,13 @@ test('Compiler emits V2 overlays, Google Fonts, GSAP/Lottie/3D adapters, and dis
   assert.ok(html.includes('fsCyber'));
   assert.ok(html.includes('fsChrome'));
   assert.ok(html.includes('renderCanvas3D'));
+  assert.ok(html.includes('const spring ='));
+  assert.ok(html.includes('whip-pan'));
+  assert.ok(html.includes('blur-zoom'));
+  assert.ok(html.includes('iris-wipe'));
+  assert.ok(html.includes('3d-flip'));
+  assert.ok(html.includes('glitch-cut'));
+  assert.ok(html.includes('--sheen-x'));
 
   const shards = [1, 2, 3, 4].map(k => computeShardWindow(360, `${k}/4`));
   assert.equal(shards[0].startFrame, 0);

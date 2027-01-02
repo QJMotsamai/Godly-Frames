@@ -90,11 +90,15 @@ jobs:
             out/shards/shard-4.mp4 \
             --audio out/shards/shard-1.wav \
             --out out/godly-final-1080p60.mp4
-      - name: Verify H.264 + AAC 1080p60 stream with ffprobe
+      - name: Verify H.264 + AAC 1080p60 stream & generate 6-frame visual QA contact sheet
         run: |
           ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,codec_type \
             -of json out/godly-final-1080p60.mp4
+          ffmpeg -y -hide_banner -loglevel error -i out/godly-final-1080p60.mp4 \
+            -vf "fps=6/16.6,scale=640:360,tile=3x2" -frames:v 1 out/godly-contact-sheet.png
       - uses: actions/upload-artifact@v4
         with:
           name: godly-final-1080p60-mp4
-          path: out/godly-final-1080p60.mp4
+          path: |
+            out/godly-final-1080p60.mp4
+            out/godly-contact-sheet.png

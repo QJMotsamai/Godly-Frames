@@ -246,13 +246,29 @@ ${fontLink}
     -webkit-background-clip: text; background-clip: text; color: transparent;
   }
   .gf-glass {
-    background: linear-gradient(155deg, rgba(19, 28, 52, 0.78), rgba(8, 13, 28, 0.88));
-    border: 1.5px solid rgba(255, 255, 255, 0.13);
+    position: relative; overflow: hidden;
+    background: linear-gradient(155deg, rgba(19, 28, 52, 0.80), rgba(8, 13, 28, 0.90));
+    border: 1.5px solid rgba(255, 255, 255, 0.14);
     border-radius: calc(28 * var(--u));
     backdrop-filter: blur(22px);
-    box-shadow: 0 32px 90px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    box-shadow: 0 32px 90px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.18);
   }
-  .gf-word { display: inline-block; margin: 0 calc(11 * var(--u)); will-change: transform, opacity; }
+  .gf-glass::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(115deg, transparent 36%, rgba(255,255,255,0.09) 48%, rgba(56,232,255,0.12) 52%, transparent 64%);
+    transform: translateX(var(--sheen-x, -120%));
+  }
+  .gf-vignette {
+    position: absolute; inset: 0; pointer-events: none; z-index: 30;
+    background: radial-gradient(ellipse at 50% 50%, transparent 58%, rgba(2, 4, 10, 0.62) 100%);
+  }
+  .gf-flare {
+    position: absolute; inset: 0; pointer-events: none; z-index: 35; opacity: 0;
+    background: linear-gradient(102deg, transparent 15%, rgba(56,232,255,0.34) 46%, rgba(255,255,255,0.55) 50%, rgba(139,92,246,0.32) 54%, transparent 85%);
+    mix-blend-mode: screen;
+  }
+  .gf-word-mask { display: inline-block; overflow: hidden; vertical-align: bottom; padding: 0 calc(4 * var(--u)) calc(6 * var(--u)); }
+  .gf-word { display: inline-block; margin: 0 calc(7 * var(--u)); will-change: transform, opacity; }
   .gf-bento {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: calc(28 * var(--u)); width: 100%; max-width: calc(1500 * var(--u));
@@ -391,6 +407,8 @@ ${trackMetaHtml}
     <div class="gf-grid-bg"></div>
     <div id="scene-layer"></div>
     <div id="overlay-layer" style="position:absolute;inset:0;pointer-events:none;z-index:25"></div>
+    <div class="gf-vignette"></div>
+    <div id="flare-overlay" class="gf-flare"></div>
     <div id="captions-layer"></div>
     <div id="flash-overlay"></div>
     <div id="progress-bar"></div>
@@ -405,6 +423,7 @@ ${trackMetaHtml}
   const captionsLayer = document.getElementById('captions-layer');
   const progressBar = document.getElementById('progress-bar');
   const flashOverlay = document.getElementById('flash-overlay');
+  const flareOverlay = document.getElementById('flare-overlay');
   const gsapTimelines = [];
   const lottieAnims = [];
 
@@ -413,6 +432,15 @@ ${trackMetaHtml}
   const outCubic = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
   const outExpo = t => t >= 1 ? 1 : 1 - Math.pow(2, -10 * clamp(t, 0, 1));
   const outBack = t => { const c = 1.70158; const u = clamp(t, 0, 1) - 1; return 1 + (c + 1) * u * u * u + c * u * u; };
+  // Closed-form analytical underdamped spring physics (seek-safe to any t >= 0, crisp agency overshoot)
+  const spring = (t, stiffness = 220, damping = 18) => {
+    if (t <= 0) return 0;
+    const wn = Math.sqrt(stiffness);
+    const zeta = Math.min(0.98, damping / (2 * wn));
+    const wd = wn * Math.sqrt(1 - zeta * zeta);
+    const env = Math.exp(-zeta * wn * t);
+    return 1 - env * (Math.cos(wd * t) + (zeta / Math.sqrt(1 - zeta * zeta)) * Math.sin(wd * t));
+  };
   const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const resolveMedia = url => {
     const s = String(url || '');
@@ -506,57 +534,70 @@ ${trackMetaHtml}
 
   function renderBlockHtml(clip, lt, u) {
     const p = clip.props || {};
-    const e1 = outExpo(clamp(lt / 0.75, 0, 1));
-    const e2 = outCubic(clamp((lt - 0.18) / 0.75, 0, 1));
-    const e3 = outCubic(clamp((lt - 0.36) / 0.75, 0, 1));
+    const e1 = clamp(spring(lt, 230, 19), 0, 1.08);
+    const e2 = clamp(spring(lt - 0.14, 210, 18), 0, 1.08);
+    const e3 = clamp(spring(lt - 0.28, 195, 18), 0, 1.08);
 
     switch (clip.blockId) {
       case 'webgl-aurora-hero': {
         const words = String(p.headline || '').split(' ').map((w, i) => {
-          const wp = outBack(clamp((lt - 0.12 - i * 0.08) / 0.55, 0, 1));
-          return '<span class="gf-word ' + (i >= 2 ? 'gf-grad-text' : '') + '" style="opacity:' + clamp(wp,0,1).toFixed(3) + ';transform:translateY(' + ((1 - wp) * 58).toFixed(1) + 'px)">' + esc(w) + '</span>';
+          const wp = spring(lt - 0.08 - i * 0.065, 250, 18);
+          const op = clamp(wp * 1.35, 0, 1);
+          const skew = ((1 - clamp(wp, 0, 1.05)) * 7).toFixed(2);
+          return '<span class="gf-word-mask"><span class="gf-word ' + (i >= 2 ? 'gf-grad-text' : '') + '" style="opacity:' + op.toFixed(3) + ';transform:translateY(' + ((1 - wp) * 115).toFixed(1) + '%) skewY(' + skew + 'deg)">' + esc(w) + '</span></span>';
         }).join('');
+        const floatY = (Math.sin(lt * 1.9) * 5).toFixed(1);
         return '<canvas class="gf-webgl" data-shader="aurora" width="640" height="360"></canvas>' +
-          '<div style="position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:calc(30 * var(--u));">' +
-            '<div class="gf-pill" style="opacity:' + e1.toFixed(3) + ';transform:translateY(' + ((1-e1)*26).toFixed(1) + 'px)"><span class="gf-dot"></span>' + esc(p.eyebrow) + '</div>' +
+          '<div style="position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:calc(30 * var(--u));transform:translateY(' + floatY + 'px)">' +
+            '<div class="gf-pill" style="opacity:' + clamp(e1,0,1).toFixed(3) + ';transform:translateY(' + ((1-e1)*28).toFixed(1) + 'px) scale(' + (0.9 + 0.1*e1).toFixed(3) + ')"><span class="gf-dot"></span>' + esc(p.eyebrow) + '</div>' +
             '<div class="gf-h1">' + words + '</div>' +
-            '<div class="gf-sub" style="opacity:' + e2.toFixed(3) + ';transform:translateY(' + ((1-e2)*28).toFixed(1) + 'px)">' + esc(p.subtitle) + '</div>' +
-            '<div class="gf-pill" style="opacity:' + e3.toFixed(3) + ';transform:scale(' + (0.9 + 0.1 * e3).toFixed(3) + ');color:var(--text);border-color:color-mix(in srgb,var(--accent) 60%,transparent)">' + esc(p.badge) + '</div>' +
+            '<div class="gf-sub" style="opacity:' + clamp(e2,0,1).toFixed(3) + ';transform:translateY(' + ((1-e2)*28).toFixed(1) + 'px)">' + esc(p.subtitle) + '</div>' +
+            '<div class="gf-pill" style="opacity:' + clamp(e3,0,1).toFixed(3) + ';transform:scale(' + (0.88 + 0.12 * e3).toFixed(3) + ');color:var(--text);border-color:color-mix(in srgb,var(--accent) 65%,transparent)">' + esc(p.badge) + '</div>' +
           '</div>';
       }
       case 'kinetic-split-headline': {
         const lines = [p.line1, p.line2, p.line3];
         const rows = lines.map((line, idx) => {
-          const lp = outExpo(clamp((lt - idx * 0.22) / 0.6, 0, 1));
+          const lp = spring(lt - idx * 0.16, 240, 19);
           const txt = esc(line).replace(esc(p.highlightWord), '<span class="gf-grad-text">' + esc(p.highlightWord) + '</span>');
-          return '<div style="overflow:hidden"><div class="gf-h1" style="text-align:left;transform:translateY(' + ((1 - lp) * 110).toFixed(1) + '%);opacity:' + lp.toFixed(3) + '">' + txt + '</div></div>';
+          return '<div style="overflow:hidden;padding-bottom:calc(8 * var(--u))"><div class="gf-h1" style="text-align:left;transform:translateY(' + ((1 - lp) * 115).toFixed(1) + '%) skewY(' + ((1 - clamp(lp,0,1)) * 4).toFixed(2) + 'deg);opacity:' + clamp(lp*1.4,0,1).toFixed(3) + '">' + txt + '</div></div>';
         }).join('');
-        return '<div style="width:100%;max-width:calc(1560 * var(--u));display:flex;flex-direction:column;gap:calc(22 * var(--u));">' +
-          '<div class="gf-pill" style="align-self:flex-start;opacity:' + e1.toFixed(3) + '"><span class="gf-dot"></span>' + esc(p.kicker) + '</div>' +
+        return '<div style="width:100%;max-width:calc(1560 * var(--u));display:flex;flex-direction:column;gap:calc(20 * var(--u));">' +
+          '<div class="gf-pill" style="align-self:flex-start;opacity:' + clamp(e1,0,1).toFixed(3) + '"><span class="gf-dot"></span>' + esc(p.kicker) + '</div>' +
           rows + '</div>';
       }
       case 'browser-product-mockup': {
-        const tilt = mix(10, 0, outCubic(clamp(lt / 1.1, 0, 1)));
+        const tilt = mix(14, 1.5 * Math.sin(lt * 1.1), clamp(spring(lt, 180, 17), 0, 1.06));
+        const rotY = (Math.cos(lt * 0.9) * 2.2).toFixed(2);
+        const curT = clamp((lt - 0.65) / 1.1, 0, 1);
+        const curE = outExpo(curT);
+        const curX = mix(18, 76, curE);
+        const curY = mix(82, 56, curE) - Math.sin(curE * Math.PI) * 10;
+        const clickRipple = lt > 1.75 ? clamp((lt - 1.75) / 0.55, 0, 1) : 0;
         const cards = [
           [p.metric1Label, p.metric1Value, 'var(--primary)', 0.96],
           [p.metric2Label, p.metric2Value, 'var(--accent)', 0.90],
           [p.metric3Label, p.metric3Value, 'var(--warm)', 0.94],
         ].map((m, i) => {
-          const mp = outCubic(clamp((lt - 0.25 - i * 0.14) / 0.65, 0, 1));
-          return '<div class="gf-glass" style="padding:calc(28 * var(--u));opacity:' + mp.toFixed(3) + ';transform:translateY(' + ((1-mp)*30).toFixed(1) + 'px)">' +
+          const mp = spring(lt - 0.2 - i * 0.11, 230, 18);
+          const pop = i === 2 && clickRipple > 0 ? (1 + Math.sin(clickRipple * Math.PI) * 0.045) : 1;
+          return '<div class="gf-glass" style="padding:calc(28 * var(--u));opacity:' + clamp(mp*1.4,0,1).toFixed(3) + ';transform:translateY(' + ((1-mp)*36).toFixed(1) + 'px) scale(' + pop.toFixed(3) + ')">' +
             '<div style="font-family:var(--font-mono);font-size:calc(16 * var(--u));color:var(--muted);letter-spacing:0.14em">' + esc(m[0]) + '</div>' +
             '<div style="font-family:var(--font-display);font-weight:800;font-size:calc(30 * var(--u));margin-top:calc(10 * var(--u));color:' + m[2] + '">' + esc(m[1]) + '</div>' +
-            '<div class="gf-bar-track" style="height:calc(10 * var(--u))"><div class="gf-bar-fill" style="width:' + (m[3]*100*mp).toFixed(1) + '%;background:' + m[2] + '"></div></div>' +
+            '<div class="gf-bar-track" style="height:calc(10 * var(--u))"><div class="gf-bar-fill" style="width:' + (m[3]*100*clamp(mp,0,1)).toFixed(1) + '%;background:' + m[2] + '"></div></div>' +
           '</div>';
         }).join('');
-        return '<div class="gf-browser" style="transform:perspective(1600px) rotateX(' + tilt.toFixed(2) + 'deg) scale(' + (0.92 + 0.08 * e1).toFixed(3) + ');opacity:' + e1.toFixed(3) + '">' +
+        const cursorSvg = '<div style="position:absolute;left:' + curX.toFixed(1) + '%;top:' + curY.toFixed(1) + '%;pointer-events:none;z-index:12;opacity:' + clamp((lt - 0.45) / 0.25, 0, 1).toFixed(2) + '">' +
+          (clickRipple > 0 && clickRipple < 1 ? '<div style="position:absolute;left:-16px;top:-16px;width:44px;height:44px;border-radius:50%;border:3px solid var(--primary);transform:scale(' + (0.4 + clickRipple * 2.1).toFixed(2) + ');opacity:' + (1 - clickRipple).toFixed(2) + '"></div>' : '') +
+          '<svg width="34" height="34" viewBox="0 0 24 24" style="filter:drop-shadow(0 6px 14px rgba(0,0,0,0.65))"><path d="M4 2L20 11.5L12.5 13.5L9.5 21L4 2Z" fill="#ffffff" stroke="#050814" stroke-width="1.6"/></svg></div>';
+        return '<div class="gf-browser" style="position:relative;transform:perspective(1600px) rotateX(' + tilt.toFixed(2) + 'deg) rotateY(' + rotY + 'deg) scale(' + (0.91 + 0.09 * clamp(e1,0,1.04)).toFixed(3) + ');opacity:' + clamp(e1*1.4,0,1).toFixed(3) + '">' +
           '<div class="gf-chrome-bar"><div class="gf-traffic"><span style="background:#f43f5e"></span><span style="background:#fbbf24"></span><span style="background:#10b981"></span></div><div class="gf-url">' + esc(p.url) + '</div></div>' +
           '<div style="padding:calc(44 * var(--u));display:flex;flex-direction:column;gap:calc(32 * var(--u));">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:calc(20 * var(--u));flex-wrap:wrap">' +
               '<div class="gf-h2 gf-grad-text">' + esc(p.title) + '</div>' +
               '<div class="gf-pill"><span class="gf-dot"></span>' + esc(p.callout) + '</div>' +
             '</div>' +
-            '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(24 * var(--u))">' + cards + '</div>' +
+            '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(24 * var(--u))">' + cards + '</div>' + cursorSvg +
           '</div></div>';
       }
       case 'terminal-code-typing': {
@@ -845,13 +886,47 @@ ${trackMetaHtml}
     const lt = Math.max(0, t - clip.start);
     const u = clamp(lt / Math.max(0.001, clip.duration), 0, 1);
 
-    let tStyle = '';
-    const tr = clamp(lt / 0.32, 0, 1);
-    const te = outCubic(tr);
-    if (clip.transition === 'fade') tStyle = 'opacity:' + te.toFixed(3);
-    else if (clip.transition === 'slide') tStyle = 'transform:translateX(' + ((1 - te) * 90).toFixed(1) + 'px);opacity:' + te.toFixed(3);
-    else if (clip.transition === 'zoom') tStyle = 'transform:scale(' + (1.12 - 0.12 * te).toFixed(4) + ');opacity:' + te.toFixed(3);
-    flashOverlay.style.opacity = (clip.start > 0 && lt < 0.14) ? ((1 - lt / 0.14) * 0.24).toFixed(3) : '0';
+    // Specular sheen sweep across glass cards + global virtual camera drift rig
+    const sheenPct = (-130 + ((lt * 0.55) % 1) * 260).toFixed(1) + '%';
+    stage.style.setProperty('--sheen-x', sheenPct);
+    const camScale = (1 + u * 0.028).toFixed(4);
+    const camY = (Math.sin(lt * 1.15) * -3.5).toFixed(1);
+
+    let tStyle = 'transform:scale(' + camScale + ') translateY(' + camY + 'px);';
+    const tr = clamp(lt / 0.36, 0, 1);
+    const te = outExpo(tr);
+    const sp = spring(lt, 260, 20);
+    if (clip.transition === 'fade') {
+      tStyle = 'opacity:' + te.toFixed(3) + ';transform:scale(' + camScale + ') translateY(' + camY + 'px);';
+    } else if (clip.transition === 'slide') {
+      tStyle = 'transform:translateX(' + ((1 - sp) * 140).toFixed(1) + 'px) scale(' + camScale + ');opacity:' + clamp(te * 1.4, 0, 1).toFixed(3) + ';';
+    } else if (clip.transition === 'whip-pan') {
+      const blur = ((1 - te) * 18).toFixed(1);
+      tStyle = 'transform:translateX(' + ((1 - sp) * 460).toFixed(1) + 'px) skewX(' + ((1 - te) * -10).toFixed(2) + 'deg) scale(' + camScale + ');filter:blur(' + blur + 'px);opacity:' + clamp(tr * 3, 0, 1).toFixed(3) + ';';
+    } else if (clip.transition === 'blur-zoom') {
+      const blur = ((1 - te) * 20).toFixed(1);
+      tStyle = 'transform:scale(' + (1.24 - 0.24 * sp + u * 0.028).toFixed(4) + ');filter:blur(' + blur + 'px);opacity:' + clamp(te * 1.5, 0, 1).toFixed(3) + ';';
+    } else if (clip.transition === 'iris-wipe') {
+      tStyle = 'clip-path:circle(' + (te * 145).toFixed(1) + '% at 50% 50%);transform:scale(' + (1.06 - 0.06 * te + u * 0.028).toFixed(4) + ');';
+    } else if (clip.transition === '3d-flip') {
+      tStyle = 'transform:perspective(1800px) rotateY(' + ((1 - sp) * -78).toFixed(2) + 'deg) scale(' + (0.9 + 0.1 * clamp(sp,0,1.03)).toFixed(4) + ');opacity:' + clamp(tr * 2.5, 0, 1).toFixed(3) + ';';
+    } else if (clip.transition === 'glitch-cut') {
+      const g = lt < 0.22 ? Math.sin(lt * 95) * (1 - lt / 0.22) : 0;
+      tStyle = 'transform:translateX(' + (g * 26).toFixed(1) + 'px) scale(' + camScale + ');filter:contrast(' + (1 + Math.abs(g) * 0.45).toFixed(2) + ') saturate(' + (1 + Math.abs(g) * 0.8).toFixed(2) + ');';
+    } else if (clip.transition === 'zoom') {
+      tStyle = 'transform:scale(' + (1.14 - 0.14 * sp + u * 0.028).toFixed(4) + ');opacity:' + te.toFixed(3) + ';';
+    }
+
+    // Anamorphic light-leak sweep + micro-flash on shot cuts
+    if (clip.start > 0 && lt < 0.28) {
+      const pCut = lt / 0.28;
+      flashOverlay.style.opacity = ((1 - clamp(lt / 0.12, 0, 1)) * 0.26).toFixed(3);
+      flareOverlay.style.opacity = (Math.sin(pCut * Math.PI) * 0.55).toFixed(3);
+      flareOverlay.style.transform = 'translateX(' + ((pCut - 0.5) * 90).toFixed(1) + '%)';
+    } else {
+      flashOverlay.style.opacity = '0';
+      flareOverlay.style.opacity = '0';
+    }
 
     if (lastClipId !== clip.id) {
       webglCache.clear();
