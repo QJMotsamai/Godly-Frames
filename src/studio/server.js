@@ -18,10 +18,10 @@ import {
 } from '../blocks/catalog.js';
 import { CAPTION_STYLES, parseCaptions } from './captions.js';
 import { compileCompositionHtml, computeTimeline, FONT_PAIRS } from './compiler.js';
-import { probePipeline, buildComposition } from '../render/pipeline.js';
-import { renderSoundtrack } from '../audio/synth.js';
-import { encodeWav, decodeWav } from '../audio/wav.js';
-import { AudioTimeline } from '../audio/mixer.js';
+import {
+  probePipeline, buildComposition, renderProjectAudio, computeWaveformPeaks,
+} from '../render/pipeline.js';
+import { encodeWav } from '../audio/wav.js';
 import { applyPatch } from '../core/patch.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -91,6 +91,40 @@ export function createStudioServer({
   let activeProject = initialProject ? structuredClone(initialProject) : createProjectFromPreset(preset);
   let audioCacheKey = '';
   let audioCacheBuf = null;
+  let waveformCache = null;
+
+  const ensureAudioCache = () => {
+    const timeline = computeTimeline(activeProject);
+    const style = activeProject.soundtrack || 'launch';
+    const voiceUrl = activeProject.voiceoverUrl || '';
+    const voiceStart = Number(activeProject.voiceoverStart) || 0;
+    const cutTimes = timeline.clips.slice(1).map(c => c.start);
+    const key = `${style}:${voiceUrl}:${voiceStart}:${timeline.totalDuration}:${cutTimes.join(',')}`;
+    if (key !== audioCacheKey || !audioCacheBuf) {
+      const sampleRate = 22050;
+      const mixed = renderProjectAudio(activeProject, { sampleRate, uploadsDir: UPLOADS_DIR });
+      if (mixed) {
+        audioCacheBuf = encodeWav(mixed.pcm, { sampleRate: mixed.sampleRate, channels: mixed.channels });
+        waveformCache = {
+          peaks: computeWaveformPeaks(mixed.pcm, mixed.channels, 128),
+          duration: mixed.duration,
+          hasMusic: mixed.hasMusic,
+          hasVoice: mixed.hasVoice,
+        };
+      } else {
+        const silent = new Float32Array(Math.max(2, Math.round(timeline.totalDuration * sampleRate)) * 2);
+        audioCacheBuf = encodeWav(silent, { sampleRate, channels: 2 });
+        waveformCache = {
+          peaks: Array.from({ length: 128 }, () => 0.05),
+          duration: timeline.totalDuration,
+          hasMusic: false,
+          hasVoice: false,
+        };
+      }
+      audioCacheKey = key;
+    }
+    return { audioCacheBuf, waveformCache };
+  };
 
   const listUploads = () => {
     if (!existsSync(UPLOADS_DIR)) return [];
@@ -100,7 +134,7 @@ export function createStudioServer({
   };
 
   const getStatePayload = () => ({
-    version: '3.1.0',
+    version: '3.2.0',
     project: activeProject,
     timeline: computeTimeline(activeProject),
     blocks: BLOCK_CATALOG,
@@ -209,37 +243,22 @@ export function createStudioServer({
         return;
       }
 
+      // API: real RMS waveform peaks computed from the mixed A1+A2 PCM buffer
+      if (req.method === 'GET' && pathname === '/api/waveform') {
+        const { waveformCache: wf } = ensureAudioCache();
+        sendJson(res, 200, { ok: true, ...wf });
+        return;
+      }
+
       // API: synthesized + multi-track mixed WAV soundtrack (A1 music + A2 voiceover with auto-ducking)
       if (req.method === 'GET' && pathname === '/api/audio.wav') {
-        const timeline = computeTimeline(activeProject);
-        const style = activeProject.soundtrack || 'launch';
-        const voiceUrl = activeProject.voiceoverUrl || '';
-        const cutTimes = timeline.clips.slice(1).map(c => c.start);
-        const key = `${style}:${voiceUrl}:${timeline.totalDuration}:${cutTimes.join(',')}`;
-        if (key !== audioCacheKey || !audioCacheBuf) {
-          const sampleRate = 22050;
-          const mixer = new AudioTimeline({ duration: timeline.totalDuration, sampleRate, channels: 2 });
-          if (style !== 'none') {
-            const bed = renderSoundtrack({ duration: timeline.totalDuration, sampleRate, style, cutTimes });
-            mixer.addTrack({ pcm: bed.pcm, start: 0, volume: 0.9, role: 'music' });
-          }
-          if (voiceUrl.startsWith('/uploads/') && voiceUrl.endsWith('.wav')) {
-            const vPath = resolve(UPLOADS_DIR, basename(voiceUrl));
-            if (vPath.startsWith(UPLOADS_DIR) && existsSync(vPath)) {
-              const decoded = decodeWav(readFileSync(vPath), { targetSampleRate: sampleRate, targetChannels: 2 });
-              mixer.addTrack({ pcm: decoded.pcm, start: Number(activeProject.voiceoverStart) || 0, volume: 1.0, role: 'voice' });
-            }
-          }
-          const mixed = mixer.mix({ duckMusic: 0.32 });
-          audioCacheBuf = encodeWav(mixed.pcm, { sampleRate, channels: 2 });
-          audioCacheKey = key;
-        }
+        const { audioCacheBuf: buf } = ensureAudioCache();
         res.writeHead(200, {
           'Content-Type': 'audio/wav',
-          'Content-Length': audioCacheBuf.length,
+          'Content-Length': buf.length,
           'Cache-Control': 'no-store',
         });
-        res.end(audioCacheBuf);
+        res.end(buf);
         return;
       }
 

@@ -168,15 +168,28 @@
     border: 1px solid var(--border); display: flex; overflow: hidden;
   }
   .clip-block {
-    height: 100%; padding: 0 8px; display: flex; align-items: center; justify-content: space-between;
+    position: relative; height: 100%; padding: 0 12px 0 8px; display: flex; align-items: center; justify-content: space-between;
     font-size: 11px; font-weight: 700; border-right: 1px solid rgba(5,8,18,0.8);
     background: linear-gradient(135deg, rgba(14,165,233,0.28), rgba(124,58,237,0.32));
-    cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; user-select: none;
   }
   .clip-block.selected {
     background: linear-gradient(135deg, rgba(56,232,255,0.45), rgba(139,92,246,0.55));
     box-shadow: inset 0 0 0 1.5px var(--cyan);
   }
+  .clip-trim-handle {
+    position: absolute; right: 0; top: 0; bottom: 0; width: 7px; cursor: ew-resize;
+    background: rgba(56,232,255,0.25); transition: background 0.12s;
+  }
+  .clip-trim-handle:hover { background: var(--cyan); }
+  .ov-block {
+    position: absolute; top: 4px; bottom: 4px; border-radius: 5px;
+    background: rgba(244, 63, 94, 0.28); border: 1px solid rgba(244, 63, 94, 0.65);
+    padding: 0 6px; font-size: 10px; font-weight: 700; color: #fecdd3;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    display: flex; align-items: center; cursor: pointer;
+  }
+  .ov-block.selected { box-shadow: 0 0 0 1.5px #fb7185; background: rgba(244, 63, 94, 0.5); }
   .cap-cue {
     position: absolute; top: 5px; bottom: 5px; border-radius: 5px;
     background: rgba(251, 191, 36, 0.25); border: 1px solid rgba(251, 191, 36, 0.5);
@@ -339,6 +352,10 @@
         <button id="btn-prev" title="Previous Frame">-1f</button>
         <button id="btn-next" title="Next Frame">+1f</button>
         <button id="btn-start" title="Jump to Start">⏮ 0:00</button>
+        <button id="btn-split" title="Split Clip at Playhead (S)">✂ Split</button>
+        <button id="btn-dup" title="Duplicate Selected Clip (Ctrl+D)">⧉ Dup</button>
+        <button id="btn-undo" title="Undo (Ctrl+Z)">↶ Undo</button>
+        <button id="btn-redo" title="Redo (Ctrl+Shift+Z)">↷ Redo</button>
         <span id="timecode" class="timecode">00:00:00 / 00:00:00</span>
       </div>
       <div class="transport-right">
@@ -378,10 +395,15 @@
 (function () {
   let state = null;
   let selectedClipIdx = 0;
+  let selectedOverlayIdx = -1;
   let currentTime = 0;
   let playing = false;
   let rafId = null;
   let lastWall = 0;
+  let undoStack = [];
+  let redoStack = [];
+  let waveformPeaks = null;
+  let waveformHasVoice = false;
 
   const $ = id => document.getElementById(id);
   const frame = $('preview-frame');
@@ -462,15 +484,97 @@
     rafId = requestAnimationFrame(tick);
   }
 
-  async function saveProject(payload, reloadAudio = false) {
+  async function refreshWaveform() {
+    try {
+      const wf = await (await fetch('/api/waveform?v=' + Date.now())).json();
+      if (wf && Array.isArray(wf.peaks)) {
+        waveformPeaks = wf.peaks;
+        waveformHasVoice = Boolean(wf.hasVoice);
+        renderWaveformBars();
+      }
+    } catch {}
+  }
+
+  function renderWaveformBars() {
+    const aLane = $('track-audio');
+    if (!aLane) return;
+    const peaks = waveformPeaks || Array.from({ length: 96 }, () => 0.12);
+    const barCol = waveformHasVoice ? 'rgba(56,232,255,0.82)' : 'rgba(52,211,153,0.72)';
+    aLane.innerHTML = peaks.map(p =>
+      '<span style="height:' + Math.max(8, Math.round(p * 94)) + '%;background:' + barCol + '"></span>'
+    ).join('');
+  }
+
+  function updateHistoryButtons() {
+    if ($('btn-undo')) $('btn-undo').disabled = undoStack.length === 0;
+    if ($('btn-redo')) $('btn-redo').disabled = redoStack.length === 0;
+  }
+
+  async function saveProject(payload, reloadAudio = false, recordUndo = true) {
+    if (recordUndo && state && state.project) {
+      undoStack.push(structuredClone(state.project));
+      if (undoStack.length > 40) undoStack.shift();
+      redoStack = [];
+    }
     const res = await fetch('/api/project', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
     state = await res.json();
+    updateHistoryButtons();
     renderAll(reloadAudio);
     frame.src = '/preview?v=' + Date.now();
     frame.onload = () => seekTo(currentTime);
+    if (reloadAudio) refreshWaveform();
+  }
+
+  function undoProject() {
+    if (!undoStack.length || !state) return;
+    redoStack.push(structuredClone(state.project));
+    const prev = undoStack.pop();
+    saveProject({ project: prev }, true, false);
+    toast('Undo (' + undoStack.length + ' left)');
+  }
+
+  function redoProject() {
+    if (!redoStack.length || !state) return;
+    undoStack.push(structuredClone(state.project));
+    const next = redoStack.pop();
+    saveProject({ project: next }, true, false);
+    toast('Redo (' + redoStack.length + ' left)');
+  }
+
+  function splitClipAtPlayhead() {
+    if (!state) return;
+    const idx = state.timeline.clips.findIndex(c => currentTime > c.start + 0.3 && currentTime < c.end - 0.3);
+    if (idx < 0) { toast('Move playhead inside a clip (>0.3s from edges) to split'); return; }
+    const timed = state.timeline.clips[idx];
+    const leftDur = Number((currentTime - timed.start).toFixed(2));
+    const rightDur = Number((timed.end - currentTime).toFixed(2));
+    const proj = structuredClone(state.project);
+    const orig = proj.clips[idx];
+    const copy = structuredClone(orig);
+    orig.duration = leftDur;
+    copy.id = 'c-' + Date.now();
+    copy.duration = rightDur;
+    copy.transition = 'cut';
+    proj.clips.splice(idx + 1, 0, copy);
+    selectedClipIdx = idx + 1;
+    selectedOverlayIdx = -1;
+    saveProject({ project: proj }, true);
+    toast('Split clip #' + (idx + 1) + ' at ' + currentTime.toFixed(2) + 's');
+  }
+
+  function duplicateSelectedClip() {
+    if (!state || !state.project.clips.length) return;
+    const proj = structuredClone(state.project);
+    const copy = structuredClone(proj.clips[selectedClipIdx]);
+    copy.id = 'c-' + Date.now();
+    proj.clips.splice(selectedClipIdx + 1, 0, copy);
+    selectedClipIdx = selectedClipIdx + 1;
+    selectedOverlayIdx = -1;
+    saveProject({ project: proj }, true);
+    toast('Duplicated clip #' + selectedClipIdx);
   }
 
   function renderBlocksList() {
@@ -503,6 +607,61 @@
 
   function renderInspector() {
     const box = $('right-props');
+    const overlays = state.project.overlays || [];
+    if (selectedOverlayIdx >= 0 && selectedOverlayIdx < overlays.length) {
+      const ov = overlays[selectedOverlayIdx];
+      box.innerHTML = '';
+      const head = document.createElement('div');
+      head.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:6px;padding-bottom:8px;border-bottom:1px solid var(--border)';
+      head.innerHTML = '<div><div style="font-weight:800;color:#fda4af">V2 Overlay · ' + (ov.type || ov.kind || 'image') + '</div><div style="font-size:11px;color:var(--muted)">Overlay #' + (selectedOverlayIdx + 1) + '</div></div>' +
+        '<button id="del-ov" style="color:var(--rose)" title="Delete V2 Overlay">✕ Delete</button>';
+      box.appendChild(head);
+      head.querySelector('#del-ov').onclick = () => {
+        const proj = structuredClone(state.project);
+        proj.overlays.splice(selectedOverlayIdx, 1);
+        selectedOverlayIdx = -1;
+        saveProject({ project: proj });
+        toast('Removed V2 overlay');
+      };
+
+      const posRow = document.createElement('div');
+      posRow.className = 'row-2';
+      posRow.innerHTML =
+        '<div class="field"><label>Start (s)</label><input id="ov-st" type="number" step="0.2" min="0" value="' + (ov.start || 0) + '"></div>' +
+        '<div class="field"><label>Duration (s)</label><input id="ov-du" type="number" step="0.2" min="0.25" value="' + (ov.duration || 3) + '"></div>';
+      box.appendChild(posRow);
+
+      const layoutRow = document.createElement('div');
+      layoutRow.className = 'row-2';
+      const curPos = ov.position || 'pip-br';
+      layoutRow.innerHTML =
+        '<div class="field"><label>Position</label><select id="ov-pos">' +
+          ['pip-br','pip-tr','pip-bl','pip-tl','full-blend'].map(p => '<option value="' + p + '" ' + (curPos === p ? 'selected' : '') + '>' + p + '</option>').join('') +
+        '</select></div>' +
+        '<div class="field"><label>Opacity</label><input id="ov-op" type="number" step="0.05" min="0.1" max="1" value="' + (ov.opacity ?? 0.96) + '"></div>';
+      box.appendChild(layoutRow);
+
+      const txtField = document.createElement('div');
+      txtField.className = 'field';
+      const isBadge = (ov.type || ov.kind) === 'badge';
+      txtField.innerHTML = '<label>' + (isBadge ? 'Badge Label' : 'Media URL') + '</label><input id="ov-val" value="' + String(isBadge ? (ov.label || ov.text || '') : (ov.url || ov.src || '')).replace(/"/g, '&quot;') + '">';
+      box.appendChild(txtField);
+
+      const commitOv = () => {
+        const proj = structuredClone(state.project);
+        const target = proj.overlays[selectedOverlayIdx];
+        target.start = Math.max(0, Number(posRow.querySelector('#ov-st').value) || 0);
+        target.duration = Math.max(0.25, Number(posRow.querySelector('#ov-du').value) || 3);
+        target.position = layoutRow.querySelector('#ov-pos').value;
+        target.opacity = Math.max(0.1, Math.min(1, Number(layoutRow.querySelector('#ov-op').value) || 0.96));
+        if (isBadge) { target.label = txtField.querySelector('#ov-val').value; target.text = target.label; }
+        else { target.url = txtField.querySelector('#ov-val').value; target.src = target.url; }
+        saveProject({ project: proj });
+      };
+      [posRow.querySelector('#ov-st'), posRow.querySelector('#ov-du'), layoutRow.querySelector('#ov-pos'), layoutRow.querySelector('#ov-op'), txtField.querySelector('#ov-val')].forEach(c => { c.onchange = commitOv; });
+      return;
+    }
+
     const clips = state.project.clips || [];
     if (!clips.length) { box.innerHTML = '<div style="color:var(--muted)">Add a block from the left catalog.</div>'; return; }
     selectedClipIdx = Math.max(0, Math.min(clips.length - 1, selectedClipIdx));
@@ -582,10 +741,43 @@
     vLane.innerHTML = '';
     state.timeline.clips.forEach((c, idx) => {
       const el = document.createElement('div');
-      el.className = 'clip-block' + (idx === selectedClipIdx ? ' selected' : '');
+      el.className = 'clip-block' + (selectedOverlayIdx < 0 && idx === selectedClipIdx ? ' selected' : '');
       el.style.width = ((c.duration / dur) * 100).toFixed(4) + '%';
-      el.innerHTML = '<span>' + c.name + '</span><span style="opacity:0.7;font-size:10px">' + c.duration + 's</span>';
-      el.onclick = () => { selectedClipIdx = idx; renderInspector(); renderTimeline(); seekTo(c.start + 0.35); };
+      el.innerHTML = '<span>' + c.name + '</span><span style="opacity:0.7;font-size:10px">' + c.duration + 's</span><div class="clip-trim-handle" title="Drag to trim clip duration"></div>';
+      el.onclick = e => {
+        if (e.target.classList.contains('clip-trim-handle')) return;
+        selectedOverlayIdx = -1;
+        selectedClipIdx = idx;
+        renderInspector(); renderTimeline(); seekTo(c.start + 0.35);
+      };
+      const handle = el.querySelector('.clip-trim-handle');
+      handle.onmousedown = e => {
+        e.stopPropagation();
+        stopPlayback();
+        const laneW = vLane.getBoundingClientRect().width || 600;
+        const startX = e.clientX;
+        const origDur = c.duration;
+        const secPerPx = dur / laneW;
+        let latestDur = origDur;
+        const onMove = ev => {
+          latestDur = Math.max(0.6, Number((origDur + (ev.clientX - startX) * secPerPx).toFixed(2)));
+          el.querySelector('span:nth-child(2)').textContent = latestDur + 's';
+        };
+        const onUp = () => {
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onUp);
+          if (Math.abs(latestDur - origDur) >= 0.05) {
+            const proj = structuredClone(state.project);
+            proj.clips[idx].duration = latestDur;
+            selectedClipIdx = idx;
+            selectedOverlayIdx = -1;
+            saveProject({ project: proj }, true);
+            toast('Trimmed "' + c.name + '" to ' + latestDur + 's');
+          }
+        };
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+      };
       vLane.appendChild(el);
     });
 
@@ -593,20 +785,14 @@
     oLane.innerHTML = '';
     (state.project.overlays || []).forEach((ov, idx) => {
       const el = document.createElement('div');
-      el.className = 'cap-cue';
-      el.style.background = 'rgba(244, 63, 94, 0.28)';
-      el.style.borderColor = 'rgba(244, 63, 94, 0.65)';
-      el.style.color = '#fecdd3';
-      el.style.cursor = 'pointer';
+      el.className = 'ov-block' + (idx === selectedOverlayIdx ? ' selected' : '');
       el.style.left = (((ov.start || 0) / dur) * 100).toFixed(3) + '%';
       el.style.width = (((ov.duration || 3) / dur) * 100).toFixed(3) + '%';
-      el.textContent = '✕ [' + ov.kind + '] ' + (ov.text || ov.src || 'Overlay');
-      el.title = 'Click to remove V2 overlay';
+      el.textContent = '[' + (ov.type || ov.kind || 'ov') + '] ' + (ov.label || ov.text || ov.url || ov.src || 'Overlay');
+      el.title = 'Click to edit V2 overlay in Inspector';
       el.onclick = () => {
-        const proj = structuredClone(state.project);
-        proj.overlays.splice(idx, 1);
-        saveProject({ project: proj });
-        toast('Removed V2 overlay');
+        selectedOverlayIdx = idx;
+        renderInspector(); renderTimeline(); seekTo((ov.start || 0) + 0.15);
       };
       oLane.appendChild(el);
     });
@@ -622,11 +808,7 @@
       cLane.appendChild(el);
     }
 
-    const aLane = $('track-audio');
-    aLane.innerHTML = Array.from({ length: 64 }, (_, i) => {
-      const h = state.project.soundtrack === 'none' ? 8 : Math.round(22 + 70 * Math.abs(Math.sin(i * 0.48) * Math.cos(i * 0.19)));
-      return '<span style="height:' + h + '%"></span>';
-    }).join('');
+    renderWaveformBars();
   }
 
   function renderAll(reloadAudio = false) {
@@ -697,6 +879,10 @@
   $('btn-prev').onclick = () => { stopPlayback(); seekTo(currentTime - 1 / (state?.project?.fps || 60)); };
   $('btn-next').onclick = () => { stopPlayback(); seekTo(currentTime + 1 / (state?.project?.fps || 60)); };
   $('btn-start').onclick = () => { stopPlayback(); seekTo(0); };
+  $('btn-split').onclick = splitClipAtPlayhead;
+  $('btn-dup').onclick = duplicateSelectedClip;
+  $('btn-undo').onclick = undoProject;
+  $('btn-redo').onclick = redoProject;
   $('block-search').oninput = renderBlocksList;
   $('block-cat-filter').onchange = renderBlocksList;
   $('font-pair-select').onchange = e => {
@@ -783,9 +969,16 @@
   window.addEventListener('mousemove', e => { if (dragging) scrubFromEvent(e); });
   window.addEventListener('mouseup', () => { dragging = false; });
 
-  // Keyboard shortcuts (Space = play/pause, Left/Right = frame step)
+  // Keyboard shortcuts (Space = play/pause, Left/Right = frame step, S = split, Ctrl+D = dup, Ctrl+Z/Shift+Z = undo/redo)
   window.addEventListener('keydown', e => {
     if (['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) redoProject(); else undoProject();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateSelectedClip(); return; }
+    if (e.key.toLowerCase() === 's') { e.preventDefault(); splitClipAtPlayhead(); return; }
     if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
     if (e.code === 'ArrowLeft') { e.preventDefault(); stopPlayback(); seekTo(currentTime - 1 / (state?.project?.fps || 60)); }
     if (e.code === 'ArrowRight') { e.preventDefault(); stopPlayback(); seekTo(currentTime + 1 / (state?.project?.fps || 60)); }
@@ -802,7 +995,9 @@
     $('block-cat-filter').innerHTML = '<option value="">All Categories (' + data.blocks.length + ' blocks)</option>' +
       (data.categories || []).map(c => '<option value="' + c.id + '">' + c.label + '</option>').join('');
     audioEl.src = '/api/audio.wav?v=' + Date.now();
+    updateHistoryButtons();
     renderAll(false);
+    refreshWaveform();
     frame.onload = () => seekTo(0.8);
   });
 })();

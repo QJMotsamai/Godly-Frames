@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, existsSync, readFileSync, unlinkSync } from 'node:fs';
+import { mkdtempSync, rmSync, existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, basename, resolve } from 'node:path';
 import { parseCaptions, getCaptionAtTime, formatSrt, CAPTION_STYLES } from '../src/studio/captions.js';
 import { BLOCK_CATALOG, listBlocks, listPresets, createProjectFromPreset, SAMPLE_SRT } from '../src/blocks/catalog.js';
 import { compileCompositionHtml, computeTimeline, FONT_PAIRS } from '../src/studio/compiler.js';
-import { computeShardWindow } from '../src/render/pipeline.js';
+import { computeShardWindow, computeWaveformPeaks } from '../src/render/pipeline.js';
 import { createStudioServer } from '../src/studio/server.js';
 import { lintComposition } from '../src/composition/index.js';
 import { encodeWav } from '../src/audio/wav.js';
@@ -184,10 +184,20 @@ test('CLI `godly blocks` and `godly build` compile standalone deterministic 1080
 
   const dir = mkdtempSync(join(tmpdir(), 'godly-build-'));
   try {
+    // Write a real temporary WAV voiceover to verify CLI A1+A2 ducked mixing
+    const voicePcm = new Float32Array(22050 * 2);
+    for (let i = 0; i < voicePcm.length; i += 2) {
+      const s = Math.sin((2 * Math.PI * 330 * (i / 2)) / 22050) * 0.25;
+      voicePcm[i] = s; voicePcm[i + 1] = s;
+    }
+    const voicePath = join(dir, 'voice.wav');
+    writeFileSync(voicePath, encodeWav(voicePcm, { sampleRate: 22050, channels: 2 }));
+
     const outHtml = join(dir, 'launch.html');
     const buildRun = spawnSync(process.execPath, [
       'src/cli/godly.mjs', 'build', 'saas-launch-1080p',
       '--width', '1920', '--height', '1080', '--fps', '60', '--shard', '1/2',
+      '--voiceover', voicePath,
       '--out', outHtml,
     ], { encoding: 'utf8' });
     assert.equal(buildRun.status, 0, buildRun.stderr || buildRun.stdout);
@@ -198,10 +208,28 @@ test('CLI `godly blocks` and `godly build` compile standalone deterministic 1080
     assert.equal(rep.fps, 60);
     assert.equal(rep.shard.total, 2);
     assert.ok(rep.shard.frames > 0);
+    assert.equal(rep.audio.hasMusic, true);
+    assert.equal(rep.audio.hasVoice, true);
     assert.ok(existsSync(outHtml));
     assert.ok(existsSync(rep.wavPath));
     const lint = lintComposition(readFileSync(outHtml, 'utf8'));
     assert.equal((lint.issues || []).filter(i => i.severity === 'error').length, 0);
+
+    // Verify `godly concat` shard manifest generation & CLI wiring
+    const s1 = join(dir, 'shard-1.mp4');
+    const s2 = join(dir, 'shard-2.mp4');
+    writeFileSync(s1, Buffer.from('mock-shard-1'));
+    writeFileSync(s2, Buffer.from('mock-shard-2'));
+    const concatRun = spawnSync(process.execPath, [
+      'src/cli/godly.mjs', 'concat', s1, s2, '--audio', rep.wavPath, '--out', join(dir, 'final.mp4'),
+    ], { encoding: 'utf8' });
+    assert.equal(concatRun.status, 0, concatRun.stderr || concatRun.stdout);
+    const concatRep = JSON.parse(concatRun.stdout);
+    assert.equal(concatRep.ok, true);
+    assert.equal(concatRep.shards.length, 2);
+    assert.ok(existsSync(concatRep.listPath));
+    assert.ok(readFileSync(concatRep.listPath, 'utf8').includes('shard-1.mp4'));
+    assert.equal(computeWaveformPeaks(voicePcm, 2, 32).length, 32);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

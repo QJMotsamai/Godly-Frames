@@ -492,12 +492,23 @@ async function main() {
     }
     if (options['caption-style']) project.captionStyle = String(options['caption-style']);
     if (options['font-pair']) project.fontPair = String(options['font-pair']);
+    if (options.voiceover) project.voiceoverUrl = String(options.voiceover);
     const report = buildComposition(project, {
       out: options.out || `out/${project.id || 'godly-video'}.mp4`,
       scale: number('scale', 1),
       workers: options.workers ? Number(options.workers) : undefined,
       shard: options.shard || '1/1',
       includeAudio: !bool('no-audio'),
+    });
+    console.log(JSON.stringify(report, null, 2));
+    return;
+  }
+  if (command === 'concat') {
+    const { concatShards } = await import('../render/pipeline.js');
+    if (!positional.length) throw new Error('Supply shard MP4 paths: godly concat shard-1.mp4 shard-2.mp4 --out final.mp4 [--audio mix.wav]');
+    const report = concatShards(positional, {
+      out: options.out || 'out/final.mp4',
+      audio: options.audio || null,
     });
     console.log(JSON.stringify(report, null, 2));
     return;

@@ -26,10 +26,11 @@ docker compose up --build
 # 2. List all 50 built-in commercial HTML/CSS/WebGL/3D blocks & 6 presets
 node src/cli/godly.mjs blocks
 
-# 3. Build a 1080p60 SaaS launch, 9:16 TikTok reel, or distributed CI shard (--shard k/N)
-node src/cli/godly.mjs build saas-launch-1080p --font-pair syne-mono --out out/launch.mp4
+# 3. Build a 1080p60 SaaS launch, 9:16 TikTok reel, or distributed CI shards (--shard k/N + godly concat)
+node src/cli/godly.mjs build saas-launch-1080p --font-pair syne-mono --voiceover voice.wav --out out/launch.mp4
 node src/cli/godly.mjs build tiktok-viral-9x16 --captions captions.srt --caption-style karaoke-pop --out out/reel.mp4
 node src/cli/godly.mjs build saas-launch-1080p --shard 1/4 --out out/shard-1.mp4
+node src/cli/godly.mjs concat out/shard-1.mp4 out/shard-2.mp4 out/shard-3.mp4 out/shard-4.mp4 --audio out/shard-1.wav --out out/final-1080p60.mp4
 
 # 4. Upload real images, videos, or voiceover WAVs into the running Studio
 curl -X POST "http://127.0.0.1:3333/api/upload?name=voiceover.wav" --data-binary @voiceover.wav

@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-3.1.0-4f46e5?style=flat" alt="Version 3.1.0">
+  <img src="https://img.shields.io/badge/version-3.2.0-4f46e5?style=flat" alt="Version 3.2.0">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=flat" alt="Apache 2.0 License"></a>
   <img src="https://img.shields.io/badge/node-%3E%3D20-brightgreen?style=flat" alt="Node.js 20+">
   <img src="https://img.shields.io/badge/studio-Local%20NLE%20%7C%201080p60%20%2F%204K30-0ea5e9?style=flat" alt="Free Local NLE Studio 1080p60 4K30">
@@ -64,7 +64,7 @@ npm run studio   # opens http://localhost:3333
 What's inside `godly studio`:
 - **6 multi-shot commercial presets** (`saas-launch-1080p`, `tiktok-viral-9x16`, `agency-showreel-1080p`, `product-demo-code`, `podcast-clip-1x1`, `hybrid-3d-brand`)
 - **Aspect ratio, FPS &amp; Google Fonts switching:** `1920×1080` (16:9), `1080×1920` (9:16 Reels/TikTok), `1080×1080` (1:1 Square), and `3840×2160` (4K UHD) at `24 / 30 / 60 fps`, with 5 curated Google Font pairings (`Space Grotesk`, `Plus Jakarta Sans`, `Syne`, `Playfair Display`, `Outfit`)
-- **True multi-track visual timeline:** Draggable frame-accurate scrubber, `-1f` / `+1f` frame stepping, **`V1 Main`**, **`V2 Overlay / PiP / B-Roll`**, **`Captions`**, and **`A1 Music + A2 Voiceover WAV` auto-ducked audio** tracks
+- **True multi-track pro NLE timeline:** Draggable frame-accurate scrubber, `-1f` / `+1f` frame stepping, **drag-to-trim clip edges**, **Split at Playhead (`S`)**, **Duplicate (`Ctrl+D`)**, **Undo/Redo (`Ctrl+Z` / `Ctrl+Shift+Z`)**, **`V1 Main`**, editable **`V2 Overlay / PiP / B-Roll`**, **`Captions`**, and **real RMS PCM waveform** for **`A1 Music + A2 Voiceover WAV` auto-ducked audio** (`GET /api/waveform`)
 - **Real Media &amp; Voiceover Uploads (`POST /api/upload`):** Upload your own PNG/JPG/WebP/SVG logos, MP4/WebM B-roll clips, and WAV voiceovers straight into the local Studio
 - **Live Clip Inspector &amp; RFC 6902 Patch API:** Edit any headline, chart dataset, CLI command, media URL, or brand theme swatch live — or let an AI agent patch the running Studio via `POST /api/patch`
 - **1-click Export &amp; Turnkey Docker 1080p60:** Download a standalone `godly lint`-verified seek-deterministic HTML5 composition or render directly via Chromium + FFmpeg (bundled in [`Dockerfile`](Dockerfile))
@@ -114,8 +114,10 @@ node src/cli/godly.mjs blocks
 # Build a 1080p60 SaaS launch film with Google Fonts (auto-uses Chromium + FFmpeg x264/AAC when installed)
 node src/cli/godly.mjs build saas-launch-1080p --font-pair syne-mono --width 1920 --height 1080 --fps 60 --out out/launch.mp4
 
-# Split long 4K renders across parallel CI / Docker runners for free (zero Lambda credits)
-node src/cli/godly.mjs build saas-launch-1080p --shard 1/4 --out out/shard-1.mp4
+# Split long 1080p60 / 4K renders across parallel CI / Docker runners for free and stitch losslessly (zero Lambda credits)
+node src/cli/godly.mjs build saas-launch-1080p --shard 1/4 --voiceover voice.wav --out out/shard-1.mp4
+node src/cli/godly.mjs concat out/shard-1.mp4 out/shard-2.mp4 out/shard-3.mp4 out/shard-4.mp4 \
+  --audio out/shard-1.wav --out out/final-1080p60.mp4
 
 # Build a 9:16 TikTok/Reels vertical video with word-level karaoke captions from any SRT/VTT/Whisper file
 node src/cli/godly.mjs build tiktok-viral-9x16 \
@@ -231,7 +233,7 @@ An honest side-by-side comparison — where HyperFrames still leads (brand adopt
 | **Zero-Dependency CI / Sandbox Fallback** | **Yes** — compiles standalone HTML5 and ships native pure-JS H.264/FLAC MP4, WAV, GIF, APNG when Chrome/FFmpeg aren't available | Requires Chromium + FFmpeg |
 | **Determinism Proofs &amp; Live Patching** | **`godly lint` + `godly verify` (forward/reverse SHA-256) + `godly parity` + RFC 6902 live patches** | Seek contract + LFS golden baselines |
 | **AI Agent APIs** | **`SKILL.md` + local MCP stdio server + REST HTTP render queue + Studio `/api/patch` &amp; `/api/upload`** | Agent skills + CLI + cloud API |
-| **Distributed Rendering** | **Free `--shard k/N` CI/Docker sharding + [`Dockerfile`](Dockerfile) + [`docker-compose.yml`](docker-compose.yml)** | Managed cloud / Lambda rendering (paid credits) |
+| **Distributed Cloud Rendering** | **Free 4-runner parallel GitHub Actions workflow ([`render-1080p60.yml`](.github/workflows/render-1080p60.yml)) + `--shard k/N` + `godly concat` + [`Dockerfile`](Dockerfile)** | Managed cloud / Lambda rendering (paid credits) |
 
 ## Agent APIs & `SKILL.md`
 

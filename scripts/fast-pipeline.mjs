@@ -86,20 +86,34 @@ function run(cmd, args, label) {
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript',
-  '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
-  '.json': 'application/json', '.mp4': 'video/mp4', '.wav': 'audio/wav',
+  '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp', '.svg': 'image/svg+xml', '.json': 'application/json',
+  '.mp4': 'video/mp4', '.webm': 'video/webm', '.wav': 'audio/wav', '.mp3': 'audio/mpeg',
 };
 
-function serveRoot(root) {
+function serveRoot(root, compositionPath) {
+  const compDir = dirname(resolve(compositionPath));
+  const compBase = `/${resolve(compositionPath).split('/').pop()}`;
+  const assetsDir = resolve(root, 'docs/assets');
+  const uploadsDir = resolve(root, '.godly-uploads');
   const server = createServer((req, res) => {
     let rel;
     try { rel = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname); }
     catch { res.writeHead(400).end(); return; }
-    const file = resolve(root, `.${rel}`);
-    if (!file.startsWith(root) || !existsSync(file) || !statSync(file).isFile()) {
+    let file = null;
+    if (rel === '/__composition__.html' || rel === compBase) file = resolve(compositionPath);
+    else if (rel.startsWith('/assets/')) file = resolve(assetsDir, rel.slice('/assets/'.length));
+    else if (rel.startsWith('/uploads/')) file = resolve(uploadsDir, rel.slice('/uploads/'.length));
+    else {
+      const inComp = resolve(compDir, `.${rel}`);
+      const inRoot = resolve(root, `.${rel}`);
+      if (inComp.startsWith(compDir) && existsSync(inComp) && statSync(inComp).isFile()) file = inComp;
+      else if (inRoot.startsWith(root) && existsSync(inRoot) && statSync(inRoot).isFile()) file = inRoot;
+    }
+    if (!file || !existsSync(file) || !statSync(file).isFile()) {
       res.writeHead(404).end('not found'); return;
     }
-    res.writeHead(200, { 'Content-Type': MIME[extname(file)] || 'application/octet-stream' });
+    res.writeHead(200, { 'Content-Type': MIME[extname(file).toLowerCase()] || 'application/octet-stream' });
     res.end(readFileSync(file));
   });
   return new Promise(resolvePromise => {
@@ -115,10 +129,28 @@ async function worker(opts) {
   const framesDir = resolve(opts.frames);
   mkdirSync(framesDir, { recursive: true });
 
-  const browser = await chromium.launch({
-    channel: 'chromium-headless-shell',
-    args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--font-render-hinting=none'],
-  });
+  const execPath = firstExisting(
+    process.env.GODLY_BROWSER_PATH,
+    process.env.CHROME_PATH,
+    process.env.PUPPETEER_EXECUTABLE_PATH,
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/google-chrome',
+  );
+  const launchOpts = {
+    args: [
+      '--no-sandbox',
+      '--disable-dev-shm-usage',
+      '--use-gl=angle',
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+      '--font-render-hinting=none',
+    ],
+  };
+  if (execPath) launchOpts.executablePath = execPath;
+  else launchOpts.channel = 'chromium-headless-shell';
+
+  const browser = await chromium.launch(launchOpts);
   try {
     const context = await browser.newContext({
       viewport: { width, height },
@@ -127,11 +159,15 @@ async function worker(opts) {
     });
     const page = await context.newPage();
     await page.goto(opts.url, { waitUntil: 'networkidle' });
-    await page.evaluate(() => document.fonts?.ready);
+    await page.evaluate(async () => {
+      if (window.__godly && typeof window.__godly.ready === 'function') await window.__godly.ready();
+      else if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    });
     for (let frame = start; frame < end; frame++) {
       const t = frame / fps;
       await page.evaluate(async (seconds) => {
-        if (typeof window.godlySeek === 'function') await window.godlySeek(seconds);
+        if (window.__godly && typeof window.__godly.seek === 'function') await window.__godly.seek(seconds);
+        else if (typeof window.godlySeek === 'function') await window.godlySeek(seconds);
         else if (typeof window.frame === 'function') await window.frame(seconds);
         else if (window.timeline && typeof window.timeline.time === 'function') window.timeline.time(seconds);
         else if (typeof window.seek === 'function') await window.seek(seconds);
@@ -151,13 +187,22 @@ async function worker(opts) {
 async function encode(opts) {
   const ffmpeg = findFfmpeg();
   const width = Number(opts.width), height = Number(opts.height);
-  const fps = Number(opts.fps), frames = Math.round(fps * Number(opts.duration));
+  const fps = Number(opts.fps);
+  const startFrame = Number(opts.startFrame || 0);
+  const endFrame = Number(opts.endFrame || Math.round(fps * Number(opts.duration)));
+  const frames = Math.max(1, endFrame - startFrame);
   const framesDir = resolve(opts.framesDir || opts.frames);
   const out = resolve(opts.out);
   mkdirSync(dirname(out), { recursive: true });
 
   const input = join(framesDir, 'frame-%05d.png');
-  const args = ['-y', '-hide_banner', '-loglevel', 'error', '-framerate', String(fps), '-i', input];
+  const args = [
+    '-y', '-hide_banner', '-loglevel', 'error',
+    '-framerate', String(fps),
+    '-start_number', String(startFrame),
+    '-i', input,
+    '-frames:v', String(frames),
+  ];
   const hasFootage = opts.footage && opts.footage !== true;
   const hasAudio = opts.audio && opts.audio !== true;
   if (hasFootage) args.push('-i', resolve(opts.footage));
@@ -226,21 +271,24 @@ async function main() {
   const width = Number(opts.width || 1920), height = Number(opts.height || 1080);
   const fps = Number(opts.fps || 60), duration = Number(opts.duration || 6);
   const scale = Number(opts.scale || 2);
-  const frames = Math.round(fps * duration);
+  const totalFrames = Math.max(1, Math.round(fps * duration));
+  const startFrame = Math.max(0, Math.min(totalFrames, Number(opts['start-frame'] ?? 0)));
+  const endFrame = Math.max(startFrame, Math.min(totalFrames, Number(opts['end-frame'] ?? totalFrames)));
+  const frames = Math.max(1, endFrame - startFrame);
   const workers = Math.max(1, Math.min(8, Number(opts.workers || Math.max(1, Math.floor(cpus().length / 2) || 1))));
-  const framesDir = resolve(opts.frames || 'out/fast-frames');
+  const framesDir = resolve(opts.frames || `out/fast-frames-${startFrame}-${endFrame}`);
   const runtime = findRuntime(opts.runtime);
   const ffmpeg = findFfmpeg();
-  console.log(JSON.stringify({ composition, width, height, fps, duration, scale, frames, workers, runtime, ffmpeg }, null, 2));
+  console.log(JSON.stringify({ composition, width, height, fps, duration, scale, totalFrames, startFrame, endFrame, frames, workers, runtime, ffmpeg }, null, 2));
 
-  const { server, port } = await serveRoot(REPO_ROOT);
+  const { server, port } = await serveRoot(REPO_ROOT, composition);
   try {
-    const rel = composition.replace(REPO_ROOT + '/', '');
-    const url = `http://127.0.0.1:${port}/${rel}`;
+    const url = `http://127.0.0.1:${port}/__composition__.html`;
     const chunk = Math.ceil(frames / workers);
     const jobs = [];
     for (let w = 0; w < workers; w++) {
-      const start = w * chunk, end = Math.min(frames, start + chunk);
+      const start = startFrame + w * chunk;
+      const end = Math.min(endFrame, start + chunk);
       if (start >= end) continue;
       const args = [SCRIPT, '--worker', String(w), '--url', url,
         '--width', String(width), '--height', String(height), '--scale', String(scale),
@@ -248,7 +296,7 @@ async function main() {
       jobs.push(run(runtime, args, `worker ${w}`));
     }
     await Promise.all(jobs);
-    await encode({ ...opts, width, height, fps, duration, scale, frames, framesDir });
+    await encode({ ...opts, width, height, fps, duration, scale, startFrame, endFrame, frames, framesDir });
   } finally {
     server.close();
   }
