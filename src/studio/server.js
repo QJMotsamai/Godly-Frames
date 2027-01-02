@@ -9,23 +9,25 @@
  *  - Live project state, block catalog, presets, RFC 6902 patch endpoint & export APIs
  */
 import { createServer } from 'node:http';
-import { readFileSync, existsSync, statSync } from 'node:fs';
-import { resolve, dirname, extname, join } from 'node:path';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { resolve, dirname, extname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   BLOCK_CATALOG, BLOCK_CATEGORIES, THEME_PRESETS,
   listPresets, createProjectFromPreset,
 } from '../blocks/catalog.js';
 import { CAPTION_STYLES, parseCaptions } from './captions.js';
-import { compileCompositionHtml, computeTimeline } from './compiler.js';
+import { compileCompositionHtml, computeTimeline, FONT_PAIRS } from './compiler.js';
 import { probePipeline, buildComposition } from '../render/pipeline.js';
 import { renderSoundtrack } from '../audio/synth.js';
-import { encodeWav } from '../audio/wav.js';
+import { encodeWav, decodeWav } from '../audio/wav.js';
+import { AudioTimeline } from '../audio/mixer.js';
 import { applyPatch } from '../core/patch.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '../..');
 const ASSETS_DIR = resolve(REPO_ROOT, 'docs/assets');
+const UPLOADS_DIR = resolve(REPO_ROOT, '.godly-uploads');
 const UI_PATH = resolve(__dirname, 'ui.html');
 
 const MIME = {
@@ -40,8 +42,24 @@ const MIME = {
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
   '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
   '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
 };
+
+function readRawBody(req, maxBytes = 25 * 1024 * 1024) {
+  return new Promise((resolveBody, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on('data', chunk => {
+      total += chunk.length;
+      if (total > maxBytes) { reject(new Error('Upload too large')); req.destroy(); return; }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolveBody(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
 
 function readJsonBody(req) {
   return new Promise((resolveBody, reject) => {
@@ -74,15 +92,24 @@ export function createStudioServer({
   let audioCacheKey = '';
   let audioCacheBuf = null;
 
+  const listUploads = () => {
+    if (!existsSync(UPLOADS_DIR)) return [];
+    return readdirSync(UPLOADS_DIR)
+      .filter(f => !f.startsWith('.'))
+      .map(f => ({ name: f, url: `/uploads/${f}`, ext: extname(f).toLowerCase() }));
+  };
+
   const getStatePayload = () => ({
-    version: '3.0.0',
+    version: '3.1.0',
     project: activeProject,
     timeline: computeTimeline(activeProject),
     blocks: BLOCK_CATALOG,
     categories: BLOCK_CATEGORIES,
     presets: listPresets(),
     themes: Object.values(THEME_PRESETS),
+    fontPairs: Object.values(FONT_PAIRS),
     captionStyles: CAPTION_STYLES,
+    uploads: listUploads(),
     pipeline: probePipeline(),
   });
 
@@ -101,9 +128,36 @@ export function createStudioServer({
 
       // Live compiled composition iframe preview
       if (req.method === 'GET' && pathname === '/preview') {
-        const html = compileCompositionHtml(activeProject, { assetBaseUrl: '' });
+        const html = compileCompositionHtml(activeProject, { assetBaseUrl: '', loadGoogleFonts: true });
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
         res.end(html);
+        return;
+      }
+
+      // Uploaded user media / video / voiceover files
+      if (req.method === 'GET' && pathname.startsWith('/uploads/')) {
+        const rel = basename(pathname.slice('/uploads/'.length));
+        const full = resolve(UPLOADS_DIR, rel);
+        if (!full.startsWith(UPLOADS_DIR) || !existsSync(full) || !statSync(full).isFile()) {
+          res.writeHead(404); res.end('Not found'); return;
+        }
+        const mime = MIME[extname(full).toLowerCase()] || 'application/octet-stream';
+        res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': 'no-store' });
+        res.end(readFileSync(full));
+        return;
+      }
+
+      // API: upload real PNG/JPG/WebP/SVG/MP4/WebM/WAV media or voiceover files
+      if (req.method === 'POST' && pathname === '/api/upload') {
+        const rawName = String(url.searchParams.get('name') || 'upload.bin').replace(/[^a-zA-Z0-9._-]/g, '_');
+        const ext = extname(rawName).toLowerCase();
+        const allowed = new Set(['.png', '.jpg', '.jpeg', '.webp', '.svg', '.mp4', '.webm', '.wav', '.mp3']);
+        if (!allowed.has(ext)) { sendJson(res, 400, { ok: false, error: `Unsupported file type: ${ext}` }); return; }
+        const data = await readRawBody(req);
+        mkdirSync(UPLOADS_DIR, { recursive: true });
+        const safeName = `${Date.now()}-${rawName}`;
+        writeFileSync(resolve(UPLOADS_DIR, safeName), data);
+        sendJson(res, 200, { ok: true, name: safeName, url: `/uploads/${safeName}`, bytes: data.length, uploads: listUploads() });
         return;
       }
 
@@ -155,15 +209,29 @@ export function createStudioServer({
         return;
       }
 
-      // API: synthesized synced WAV soundtrack for Studio playback
+      // API: synthesized + multi-track mixed WAV soundtrack (A1 music + A2 voiceover with auto-ducking)
       if (req.method === 'GET' && pathname === '/api/audio.wav') {
         const timeline = computeTimeline(activeProject);
         const style = activeProject.soundtrack || 'launch';
+        const voiceUrl = activeProject.voiceoverUrl || '';
         const cutTimes = timeline.clips.slice(1).map(c => c.start);
-        const key = `${style}:${timeline.totalDuration}:${cutTimes.join(',')}`;
+        const key = `${style}:${voiceUrl}:${timeline.totalDuration}:${cutTimes.join(',')}`;
         if (key !== audioCacheKey || !audioCacheBuf) {
-          const audio = renderSoundtrack({ duration: timeline.totalDuration, sampleRate: 22050, style, cutTimes });
-          audioCacheBuf = encodeWav(audio.pcm, { sampleRate: audio.sampleRate, channels: audio.channels });
+          const sampleRate = 22050;
+          const mixer = new AudioTimeline({ duration: timeline.totalDuration, sampleRate, channels: 2 });
+          if (style !== 'none') {
+            const bed = renderSoundtrack({ duration: timeline.totalDuration, sampleRate, style, cutTimes });
+            mixer.addTrack({ pcm: bed.pcm, start: 0, volume: 0.9, role: 'music' });
+          }
+          if (voiceUrl.startsWith('/uploads/') && voiceUrl.endsWith('.wav')) {
+            const vPath = resolve(UPLOADS_DIR, basename(voiceUrl));
+            if (vPath.startsWith(UPLOADS_DIR) && existsSync(vPath)) {
+              const decoded = decodeWav(readFileSync(vPath), { targetSampleRate: sampleRate, targetChannels: 2 });
+              mixer.addTrack({ pcm: decoded.pcm, start: Number(activeProject.voiceoverStart) || 0, volume: 1.0, role: 'voice' });
+            }
+          }
+          const mixed = mixer.mix({ duckMusic: 0.32 });
+          audioCacheBuf = encodeWav(mixed.pcm, { sampleRate, channels: 2 });
           audioCacheKey = key;
         }
         res.writeHead(200, {

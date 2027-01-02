@@ -1,14 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, basename, resolve } from 'node:path';
 import { parseCaptions, getCaptionAtTime, formatSrt, CAPTION_STYLES } from '../src/studio/captions.js';
 import { BLOCK_CATALOG, listBlocks, listPresets, createProjectFromPreset, SAMPLE_SRT } from '../src/blocks/catalog.js';
-import { compileCompositionHtml, computeTimeline } from '../src/studio/compiler.js';
+import { compileCompositionHtml, computeTimeline, FONT_PAIRS } from '../src/studio/compiler.js';
+import { computeShardWindow } from '../src/render/pipeline.js';
 import { createStudioServer } from '../src/studio/server.js';
 import { lintComposition } from '../src/composition/index.js';
+import { encodeWav } from '../src/audio/wav.js';
 
 test('Captions engine parses SRT, WebVTT, and Whisper JSON with deterministic word timings', () => {
   const srtCues = parseCaptions(SAMPLE_SRT);
@@ -46,11 +48,15 @@ test('Captions engine parses SRT, WebVTT, and Whisper JSON with deterministic wo
   assert.equal(CAPTION_STYLES.length, 4);
 });
 
-test('Motion block catalog ships 20 blocks and 6 commercial presets across 16:9, 9:16, and 1:1', () => {
-  assert.equal(BLOCK_CATALOG.length, 20);
-  assert.equal(listBlocks().length, 20);
+test('Motion block catalog ships 50 unique blocks and 6 commercial presets across 16:9, 9:16, and 1:1', () => {
+  assert.equal(BLOCK_CATALOG.length, 50);
+  assert.equal(listBlocks().length, 50);
+  assert.equal(new Set(BLOCK_CATALOG.map(b => b.id)).size, 50);
   assert.ok(listBlocks('hero').length >= 1);
-  assert.ok(listBlocks('data').length >= 2);
+  assert.ok(listBlocks('ui').length >= 8);
+  assert.ok(listBlocks('data').length >= 6);
+  assert.ok(listBlocks('3d-webgl').length >= 4);
+  assert.ok(Object.keys(FONT_PAIRS).length >= 5);
 
   const presets = listPresets();
   assert.equal(presets.length, 6);
@@ -58,6 +64,29 @@ test('Motion block catalog ships 20 blocks and 6 commercial presets across 16:9,
   assert.ok(ids.includes('saas-launch-1080p'));
   assert.ok(ids.includes('tiktok-viral-9x16'));
   assert.ok(ids.includes('hybrid-3d-brand'));
+});
+
+test('Compiler emits V2 overlays, Google Fonts, GSAP/Lottie/3D adapters, and distributed shard plans', () => {
+  const proj = createProjectFromPreset('saas-launch-1080p');
+  proj.fontPair = 'syne-mono';
+  proj.overlays = [
+    { id: 'ov-1', type: 'badge', start: 0, duration: 4, label: 'LIVE 60 FPS', position: 'pip-tl' },
+    { id: 'ov-2', type: 'image', start: 1, duration: 3, url: '/assets/godly-frames-hero.webp', position: 'pip-br' },
+  ];
+  const html = compileCompositionHtml(proj, { loadGoogleFonts: true });
+  assert.ok(html.includes('fonts.googleapis.com'));
+  assert.ok(html.includes('id="overlay-layer"'));
+  assert.ok(html.includes('registerGsap'));
+  assert.ok(html.includes('registerLottie'));
+  assert.ok(html.includes('async function ready()'));
+  assert.ok(html.includes('fsCyber'));
+  assert.ok(html.includes('fsChrome'));
+  assert.ok(html.includes('renderCanvas3D'));
+
+  const shards = [1, 2, 3, 4].map(k => computeShardWindow(360, `${k}/4`));
+  assert.equal(shards[0].startFrame, 0);
+  assert.equal(shards[3].endFrame, 360);
+  assert.equal(shards.reduce((s, x) => s + x.frames, 0), 360);
 });
 
 test('HTML5/WebGL composition compiler produces deterministic, godly-lint-clean output for all 6 presets', () => {
@@ -94,25 +123,43 @@ test('Local Studio HTTP server supports live preview, RFC 6902 patching, caption
 
     const stateRes = await fetch(`${base}/api/state`);
     const st = await stateRes.json();
-    assert.equal(st.blocks.length, 20);
+    assert.equal(st.blocks.length, 50);
     assert.equal(st.presets.length, 6);
+    assert.ok(st.fontPairs.length >= 5);
 
-    // RFC 6902 live patch from an AI agent
+    // Upload a real WAV voiceover and mix it on A2 with auto-ducking of A1 music
+    const voicePcm = new Float32Array(22050 * 2);
+    for (let i = 0; i < voicePcm.length; i += 2) {
+      const s = Math.sin((2 * Math.PI * 440 * (i / 2)) / 22050) * 0.2;
+      voicePcm[i] = s; voicePcm[i + 1] = s;
+    }
+    const voiceWav = encodeWav(voicePcm, { sampleRate: 22050, channels: 2 });
+    const upRes = await fetch(`${base}/api/upload?name=test-voice.wav`, { method: 'POST', body: voiceWav });
+    const upJson = await upRes.json();
+    assert.equal(upJson.ok, true);
+    assert.ok(upJson.url.startsWith('/uploads/'));
+    assert.equal((await fetch(`${base}${upJson.url}`)).status, 200);
+
+    // RFC 6902 live patch from an AI agent (text + A2 voiceover link)
     const patchRes = await fetch(`${base}/api/patch`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        ops: [{ op: 'replace', path: '/clips/0/props/headline', value: 'PATCHED LIVE BY AGENT' }],
+        ops: [
+          { op: 'replace', path: '/clips/0/props/headline', value: 'PATCHED LIVE BY AGENT' },
+          { op: 'add', path: '/voiceoverUrl', value: upJson.url },
+        ],
       }),
     });
     const patched = await patchRes.json();
     assert.equal(patched.project.clips[0].props.headline, 'PATCHED LIVE BY AGENT');
 
-    // Synced WAV audio endpoint
+    // Synced mixed WAV audio endpoint (A1 Music + A2 Ducked Voiceover)
     const wavRes = await fetch(`${base}/api/audio.wav`);
     assert.equal(wavRes.status, 200);
     const wavBuf = Buffer.from(await wavRes.arrayBuffer());
     assert.equal(wavBuf.subarray(0, 4).toString('ascii'), 'RIFF');
+    unlinkSync(resolve('.godly-uploads', basename(upJson.url)));
 
     // Captions parse endpoint
     const capRes = await fetch(`${base}/api/captions/parse`, {
@@ -132,7 +179,7 @@ test('CLI `godly blocks` and `godly build` compile standalone deterministic 1080
   const blocksRun = spawnSync(process.execPath, ['src/cli/godly.mjs', 'blocks'], { encoding: 'utf8' });
   assert.equal(blocksRun.status, 0, blocksRun.stderr);
   const blocksJson = JSON.parse(blocksRun.stdout);
-  assert.equal(blocksJson.blocks.length, 20);
+  assert.equal(blocksJson.blocks.length, 50);
   assert.equal(blocksJson.presets.length, 6);
 
   const dir = mkdtempSync(join(tmpdir(), 'godly-build-'));
@@ -140,7 +187,7 @@ test('CLI `godly blocks` and `godly build` compile standalone deterministic 1080
     const outHtml = join(dir, 'launch.html');
     const buildRun = spawnSync(process.execPath, [
       'src/cli/godly.mjs', 'build', 'saas-launch-1080p',
-      '--width', '1920', '--height', '1080', '--fps', '60',
+      '--width', '1920', '--height', '1080', '--fps', '60', '--shard', '1/2',
       '--out', outHtml,
     ], { encoding: 'utf8' });
     assert.equal(buildRun.status, 0, buildRun.stderr || buildRun.stdout);
@@ -149,6 +196,8 @@ test('CLI `godly blocks` and `godly build` compile standalone deterministic 1080
     assert.equal(rep.width, 1920);
     assert.equal(rep.height, 1080);
     assert.equal(rep.fps, 60);
+    assert.equal(rep.shard.total, 2);
+    assert.ok(rep.shard.frames > 0);
     assert.ok(existsSync(outHtml));
     assert.ok(existsSync(rep.wavPath));
     const lint = lintComposition(readFileSync(outHtml, 'utf8'));

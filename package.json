@@ -1,15 +1,26 @@
 {
   "name": "godly-frames",
-  "version": "2.0.0",
-  "description": "Godly Frames — deterministic, CPU-first, scientifically grounded procedural 3D animation studio. Typed scenes, verified replay proofs, zero-dependency MP4/GIF/APNG encoding.",
+  "version": "3.1.0",
+  "description": "Godly Frames — free local-first 1080p60/4K30 HTML/CSS/WebGL video studio, 50 open-source motion blocks, karaoke captions, tiled CPU path tracer, and zero-dependency media engine.",
   "type": "module",
   "license": "Apache-2.0",
   "private": false,
   "engines": {
     "node": ">=20"
   },
+  "files": [
+    "src/",
+    "scripts/fast-pipeline.mjs",
+    "types/",
+    "index.d.ts",
+    "SKILL.md",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY.md"
+  ],
   "bin": {
     "godly": "./src/cli/godly.mjs",
+    "godly-frames": "./src/cli/godly.mjs",
     "godly-agent": "./src/cli/agent.mjs"
   },
   "types": "./index.d.ts",
@@ -49,20 +60,5 @@
   },
   "optionalDependencies": {
     "playwright": "^1.66.1"
-  },
-  "files": [
-    "src",
-    "scripts",
-    "examples",
-    "docs",
-    "integrations",
-    "types",
-    "vendor",
-    "index.d.ts",
-    "00-START-HERE.md",
-    "MANIFEST.json",
-    "README.md",
-    "LICENSE",
-    "THIRD_PARTY.md"
-  ]
+  }
 }

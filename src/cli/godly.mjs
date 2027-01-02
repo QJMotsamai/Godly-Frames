@@ -491,10 +491,12 @@ async function main() {
       project.captionsSrt = readFileSync(resolve(options.captions), 'utf8');
     }
     if (options['caption-style']) project.captionStyle = String(options['caption-style']);
+    if (options['font-pair']) project.fontPair = String(options['font-pair']);
     const report = buildComposition(project, {
       out: options.out || `out/${project.id || 'godly-video'}.mp4`,
       scale: number('scale', 1),
       workers: options.workers ? Number(options.workers) : undefined,
+      shard: options.shard || '1/1',
       includeAudio: !bool('no-audio'),
     });
     console.log(JSON.stringify(report, null, 2));

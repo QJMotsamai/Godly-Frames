@@ -7,17 +7,17 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-3.0.0-4f46e5?style=flat" alt="Version 3.0.0">
+  <img src="https://img.shields.io/badge/version-3.1.0-4f46e5?style=flat" alt="Version 3.1.0">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=flat" alt="Apache 2.0 License"></a>
   <img src="https://img.shields.io/badge/node-%3E%3D20-brightgreen?style=flat" alt="Node.js 20+">
   <img src="https://img.shields.io/badge/studio-Local%20NLE%20%7C%201080p60%20%2F%204K30-0ea5e9?style=flat" alt="Free Local NLE Studio 1080p60 4K30">
-  <img src="https://img.shields.io/badge/blocks-20%20HTML%2FWebGL%2F3D%20%2B%20Karaoke%20Captions-7c3aed?style=flat" alt="20 HTML WebGL 3D Motion Blocks and Word Captions">
+  <img src="https://img.shields.io/badge/blocks-50%20HTML%2FWebGL%2F3D%20%2B%20Karaoke%20Captions-7c3aed?style=flat" alt="50 HTML WebGL 3D Motion Blocks and Word Captions">
   <img src="https://img.shields.io/badge/runtime%20deps-0-16a34a?style=flat" alt="Zero runtime dependencies">
 </p>
 
 <p align="center"><b>The free, local-first 1080p60 video studio &amp; deterministic HTML/WebGL/3D engine for creators and AI agents.</b></p>
 
-<p align="center">Real typography, CSS, GPU WebGL shaders, word-level karaoke captions, a built-in NLE Studio, Chromium + FFmpeg 1080p60/4K30 delivery — <i>plus</i> an embedded CPU path tracer &amp; zero-dependency fallback when you're offline.</p>
+<p align="center">Real Google Fonts, CSS, 4 GPU WebGL shaders, 50 open-source motion blocks, V2 PiP/B-roll overlays, auto-ducked voiceovers, word-level karaoke captions, turnkey Chromium+FFmpeg Docker export — <i>plus</i> an embedded CPU path tracer &amp; zero-dependency fallback when you're offline.</p>
 
 <p align="center">
   <a href="#quick-start"><img src="docs/readme/cta-quickstart.svg" height="52" alt="Launch Local Studio"></a>&nbsp;&nbsp;
@@ -27,9 +27,9 @@
 <p align="center">
   <a href="#local-nle-studio">Local Studio</a> ·
   <a href="#quick-start">Quickstart</a> ·
-  <a href="#20-open-source-motion-blocks--karaoke-captions">20 Blocks &amp; Captions</a> ·
+  <a href="#50-open-source-motion-blocks--karaoke-captions">50 Blocks &amp; Captions</a> ·
   <a href="#made-with-godly-frames">Showcase</a> ·
-  <a href="#godly-frames-v3-vs-hyperframes">vs HyperFrames</a> ·
+  <a href="#godly-frames-v31-vs-hyperframes">vs HyperFrames</a> ·
   <a href="#agent-apis--skillmd">Agent MCP &amp; SKILL.md</a> ·
   <a href="docs/CLI.md">CLI Docs</a>
 </p>
@@ -45,15 +45,15 @@
 
 Godly Frames is a free, open-source (**Apache 2.0**) **local-first programmatic video studio** built to rival HyperFrames without cloud credits, watermarks, or closed Studio gates.
 
-- **Real delivery specs (`godly build` &amp; `scripts/fast-pipeline.mjs`):** Author in real **HTML, CSS Grid/Flexbox, Google/web fonts, SVG, images, video, GPU WebGL GLSL shaders, and Three.js**, and render at **1080p60 or 4K30** via sharded **Chromium + FFmpeg (`libx264` CRF 18 + `aac`)**.
-- **Free Local NLE Studio (`npm run studio`):** Interactive dark-mode timeline scrubber, 60 fps live preview, 16:9 / 9:16 / 1:1 / 4K switching, **20 open-source commercial motion blocks**, **SRT/VTT/Whisper karaoke captions**, synced studio audio, and live RFC 6902 JSON patching — running on your machine at `$0`.
+- **Real delivery specs (`godly build`, `Dockerfile`, &amp; `scripts/fast-pipeline.mjs`):** Author in real **HTML, CSS Grid/Flexbox, 5 Google Font pairings (`window.__godly.ready()`), SVG, uploaded PNG/WebP/MP4 media, 4 GPU WebGL GLSL shaders, 3D Canvas, and deterministic GSAP/Lottie adapters**, and render at **1080p60 or 4K30** via sharded **Chromium + FFmpeg (`libx264` CRF 18 + `aac`)** locally, in Docker (`docker compose up`), or across free parallel CI runners (`--shard k/N`).
+- **Free Local Multi-Track NLE Studio (`npm run studio`):** Interactive dark-mode timeline (`V1 Main`, `V2 Overlay/PiP/B-Roll`, `Captions`, `A1 Music + A2 Voiceover WAV` auto-ducking), 60 fps live preview, 16:9 / 9:16 / 1:1 / 4K switching, **50 open-source commercial motion blocks**, **SRT/VTT/Whisper karaoke captions**, real file uploads (`POST /api/upload`), and live RFC 6902 JSON patching — running on your machine at `$0`.
 - **Unique superpower HyperFrames doesn't ship:** A built-in **multi-core tiled CPU Monte Carlo path tracer** (glass refraction, Cauchy dispersion, 24K gold, characters, physics) + **zero-dependency H.264/FLAC MP4 &amp; WAV encoders** so you can bake photorealistic 3D assets directly into 1080p60 HTML compositions (`hybrid-pathtraced-3d`) AND still render MP4s in restricted CI/sandboxes where Chrome or FFmpeg aren't installed.
 
 **Contributer: qophe junior motsamai**
 
 ## Local NLE Studio
 
-Launch the full visual studio on your machine in one command — zero account, zero cloud credits:
+Launch the full visual studio on your machine in one command — zero account, zero cloud credits (or boot the turnkey Chromium + FFmpeg container with `docker compose up --build`):
 
 ```bash
 git clone https://github.com/QJMotsamai/GODLY-FRAMES.git
@@ -63,23 +63,25 @@ npm run studio   # opens http://localhost:3333
 
 What's inside `godly studio`:
 - **6 multi-shot commercial presets** (`saas-launch-1080p`, `tiktok-viral-9x16`, `agency-showreel-1080p`, `product-demo-code`, `podcast-clip-1x1`, `hybrid-3d-brand`)
-- **Aspect ratio &amp; FPS switching:** `1920×1080` (16:9), `1080×1920` (9:16 Reels/TikTok), `1080×1080` (1:1 Square), and `3840×2160` (4K UHD) at `24 / 30 / 60 fps`
-- **Multi-track visual timeline:** Draggable frame-accurate scrubber, `-1f` / `+1f` frame stepping, Video / Captions / Audio tracks, clip reordering, and synced audio preview
+- **Aspect ratio, FPS &amp; Google Fonts switching:** `1920×1080` (16:9), `1080×1920` (9:16 Reels/TikTok), `1080×1080` (1:1 Square), and `3840×2160` (4K UHD) at `24 / 30 / 60 fps`, with 5 curated Google Font pairings (`Space Grotesk`, `Plus Jakarta Sans`, `Syne`, `Playfair Display`, `Outfit`)
+- **True multi-track visual timeline:** Draggable frame-accurate scrubber, `-1f` / `+1f` frame stepping, **`V1 Main`**, **`V2 Overlay / PiP / B-Roll`**, **`Captions`**, and **`A1 Music + A2 Voiceover WAV` auto-ducked audio** tracks
+- **Real Media &amp; Voiceover Uploads (`POST /api/upload`):** Upload your own PNG/JPG/WebP/SVG logos, MP4/WebM B-roll clips, and WAV voiceovers straight into the local Studio
 - **Live Clip Inspector &amp; RFC 6902 Patch API:** Edit any headline, chart dataset, CLI command, media URL, or brand theme swatch live — or let an AI agent patch the running Studio via `POST /api/patch`
-- **1-click Export:** Download a standalone `godly lint`-verified seek-deterministic HTML5 composition or render directly via Chromium + FFmpeg
+- **1-click Export &amp; Turnkey Docker 1080p60:** Download a standalone `godly lint`-verified seek-deterministic HTML5 composition or render directly via Chromium + FFmpeg (bundled in [`Dockerfile`](Dockerfile))
 
-## 20 Open-Source Motion Blocks & Karaoke Captions
+## 50 Open-Source Motion Blocks & Karaoke Captions
 
-Every block in [`src/blocks/catalog.js`](src/blocks/catalog.js) is deterministic (`window.__godly.seek(t)` / `window.godlySeek(t)` / `window.frame(t, n)`), passes `godly lint` with zero errors, and works at any aspect ratio:
+Every block in [`src/blocks/catalog.js`](src/blocks/catalog.js) + [`src/blocks/extraBlocks.js`](src/blocks/extraBlocks.js) is deterministic (`window.__godly.seek(t)` / `window.__godly.ready()` / `window.godlySeek(t)` / `window.frame(t, n)`), passes `godly lint` with zero errors, and works at any aspect ratio:
 
-| Category | Built-in Open-Source Blocks |
+| Category | Built-in Open-Source Blocks (50 Total) |
 | --- | --- |
-| **Hero &amp; WebGL 3D** | `webgl-aurora-hero` (GPU GLSL fluid aurora), `webgl-3d-holo-stage` (GPU GLSL raymarched 3D holographic orb) |
-| **Kinetic Typography** | `kinetic-split-headline`, `chapter-title-wipe`, `lower-third-overlay` |
-| **Product &amp; SaaS UI** | `browser-product-mockup` (3D tilted macOS window), `terminal-code-typing`, `bento-feature-grid`, `split-screen-compare`, `pricing-tier-reveal` |
-| **Data &amp; Charts** | `revenue-chart-growth` (animated SVG bezier area chart), `benchmark-bar-race`, `big-stat-counter` |
-| **Media &amp; Hybrid 3D** | `hybrid-pathtraced-3d` (CPU ray-traced 3D loops inside 1080p60 HTML UI), `media-showcase-frame` (Ken Burns image/video frame) |
-| **Social &amp; Creator** | `social-hook-vertical` (9:16 Reels/TikTok opener), `podcast-audiogram`, `logo-trust-marquee`, `testimonial-spotlight`, `cta-endcard-lockup` |
+| **Hero &amp; Intros (5)** | `webgl-aurora-hero`, `countdown-launch-hero`, `editorial-magazine-cover`, `feature-announcement-banner`, `brand-monogram-intro` |
+| **Kinetic Typography (7)** | `kinetic-split-headline`, `chapter-title-wipe`, `lower-third-overlay`, `typewriter-manifesto`, `stacked-impact-words`, `neon-glitch-title`, `quote-pullout-editorial` |
+| **Product &amp; SaaS UI (14)** | `browser-product-mockup`, `terminal-code-typing`, `bento-feature-grid`, `split-screen-compare`, `pricing-tier-reveal`, `iphone-mobile-mockup`, `ai-chat-demo`, `notification-cascade`, `code-diff-review`, `kanban-sprint-board`, `api-json-response`, `changelog-release-notes`, `command-palette-search`, `integration-hub-orbit` |
+| **Data &amp; Charts (9)** | `revenue-chart-growth`, `benchmark-bar-race`, `big-stat-counter`, `radial-kpi-rings`, `lighthouse-100-scores`, `global-latency-map`, `funnel-conversion-bars`, `before-after-slider`, `milestone-roadmap-timeline` |
+| **3D, WebGL &amp; Adapters (6)** | `webgl-3d-holo-stage`, `webgl-cyber-horizon` (synthwave 3D grid), `webgl-liquid-chrome`, `canvas-3d-wireframe-stage`, `gsap-timeline-adapter`, `lottie-vector-stage` |
+| **Media &amp; Hybrid 3D (4)** | `hybrid-pathtraced-3d` (CPU ray-traced 3D loops inside 1080p60 HTML UI), `media-showcase-frame`, `picture-in-picture-demo`, `dual-device-showcase` |
+| **Social &amp; Outros (5)** | `social-hook-vertical`, `podcast-audiogram`, `logo-trust-marquee`, `testimonial-spotlight`, `viral-listicle-cards`, `creator-subscribe-cta`, `cta-endcard-lockup`, `qr-code-endcard` |
 
 ### Word-Level Captions Engine (`src/studio/captions.js`)
 Paste **SRT, WebVTT, Whisper JSON (`segments[].words`), Deepgram JSON, or flat word arrays** and choose from 4 deterministic styles:
@@ -93,25 +95,27 @@ Paste **SRT, WebVTT, Whisper JSON (`segments[].words`), Deepgram JSON, or flat w
 ```bash
 git clone https://github.com/QJMotsamai/GODLY-FRAMES.git
 cd GODLY-FRAMES
-npm test          # 90/90 tests: Studio, captions, 20 blocks, tiled BVH, FLAC-in-MP4 & determinism
+npm test          # 91/91 tests: Studio, V2 overlays, WAV uploads, 50 blocks, tiled BVH & determinism
 ```
 
-### 1. Boot the Local Studio (recommended)
+### 1. Boot the Local Studio (or Turnkey 1080p60 Docker Stack)
 
 ```bash
-npm run studio
-# Open http://localhost:3333 — scrub 60 fps WebGL/HTML timelines, edit blocks & captions, export 1080p60
+npm run studio                 # local Studio at http://localhost:3333 (zero dependencies)
+docker compose up --build      # turnkey Node 22 + Chromium + FFmpeg 1080p60/4K30 Studio + Agent API
 ```
 
-### 2. Build a 1080p60 / 4K30 HTML/WebGL video from CLI
+### 2. Build a 1080p60 / 4K30 HTML/WebGL video (or Distributed CI Shard) from CLI
 
 ```bash
-# List all 20 blocks, 6 presets, and 4 caption styles
+# List all 50 blocks, 6 presets, and 4 caption styles
 node src/cli/godly.mjs blocks
 
-# Build a 1080p60 SaaS launch film (uses Chromium + FFmpeg x264/AAC automatically when installed;
-# otherwise emits standalone seek-deterministic HTML5 + WAV soundtrack)
-node src/cli/godly.mjs build saas-launch-1080p --width 1920 --height 1080 --fps 60 --out out/launch.mp4
+# Build a 1080p60 SaaS launch film with Google Fonts (auto-uses Chromium + FFmpeg x264/AAC when installed)
+node src/cli/godly.mjs build saas-launch-1080p --font-pair syne-mono --width 1920 --height 1080 --fps 60 --out out/launch.mp4
+
+# Split long 4K renders across parallel CI / Docker runners for free (zero Lambda credits)
+node src/cli/godly.mjs build saas-launch-1080p --shard 1/4 --out out/shard-1.mp4
 
 # Build a 9:16 TikTok/Reels vertical video with word-level karaoke captions from any SRT/VTT/Whisper file
 node src/cli/godly.mjs build tiktok-viral-9x16 \
@@ -213,21 +217,21 @@ Real CPU Monte Carlo ray tracing (GGX microfacets, Cauchy dispersion, soft area 
 </tr>
 </table>
 
-## Godly Frames v3 vs HyperFrames
+## Godly Frames v3.1 vs HyperFrames
 
-An honest side-by-side comparison — where HyperFrames still leads (ecosystem maturity, hosted cloud/Lambda fleet, 150+ registry catalog) and where Godly Frames v3 beats it right now:
+An honest side-by-side comparison — where HyperFrames still leads (brand adoption &amp; hosted Lambda cloud) and where Godly Frames v3.1 wins outright:
 
-| Capability | **Godly Frames 3.0** | **HyperFrames** |
+| Capability | **Godly Frames 3.1** | **HyperFrames** |
 | --- | --- | --- |
-| **1080p60 / 4K30 HTML/CSS/WebGL + FFmpeg** | **Yes** (`godly build` &amp; `scripts/fast-pipeline.mjs`: 2× supersampled Chromium + FFmpeg `libx264` CRF 18 + `aac`) | **Yes** (core strength, battle-tested at scale) |
-| **Interactive Visual Studio** | **Free local-first NLE Studio (`npm run studio`)** — zero account, zero cloud credits, live RFC 6902 patching | Hosted web/desktop Studio + cloud credits |
+| **1080p60 / 4K30 HTML/CSS/WebGL + FFmpeg** | **Yes** (`godly build`, turnkey [`Dockerfile`](Dockerfile), &amp; `scripts/fast-pipeline.mjs`: 2× supersampled Chromium + FFmpeg `libx264` CRF 18 + `aac`) | **Yes** |
+| **Interactive Visual Studio** | **Free local-first Multi-Track NLE Studio (`npm run studio`)** — `V1 Main`, `V2 Overlay/PiP/B-Roll`, `Captions`, `A1 Music + A2 Ducked Voiceover WAV`, real file uploads, zero cloud credits | Hosted Studio + cloud credits |
+| **Motion Block Catalog &amp; Adapters** | **50 built-in Apache-2.0 blocks + 4 GPU GLSL shaders + 5 Google Font pairings + GSAP/Lottie/3D adapters** (zero registry lock-in) | Larger hosted block registry |
 | **Word-Level Karaoke Captions** | **Built-in SRT / WebVTT / Whisper / Deepgram parser** + 4 viral styles (`karaoke-pop`, `glass-pill`, `minimal-editorial`, `bold-creator`) | Caption blocks via registry |
-| **Motion Block Catalog** | **20 built-in Apache-2.0 HTML/WebGL/3D blocks + 6 presets** (zero registry lock-in) | **150+ catalog blocks** (ecosystem leader) |
 | **Built-In Ray-Traced 3D Engine** | **Yes** — multi-core tiled CPU Monte Carlo path tracer + physics + biology, composable inside 1080p60 HTML (`hybrid-pathtraced-3d`) | External Three.js / WebGL code only |
 | **Zero-Dependency CI / Sandbox Fallback** | **Yes** — compiles standalone HTML5 and ships native pure-JS H.264/FLAC MP4, WAV, GIF, APNG when Chrome/FFmpeg aren't available | Requires Chromium + FFmpeg |
 | **Determinism Proofs &amp; Live Patching** | **`godly lint` + `godly verify` (forward/reverse SHA-256) + `godly parity` + RFC 6902 live patches** | Seek contract + LFS golden baselines |
-| **AI Agent APIs** | **`SKILL.md` + local MCP stdio server + REST HTTP render queue + Studio `/api/patch`** | Agent skills + CLI + cloud API |
-| **Cloud / Lambda Distributed Render** | Self-hosted CLI/HTTP/Docker (local-first) | Managed cloud / Lambda rendering |
+| **AI Agent APIs** | **`SKILL.md` + local MCP stdio server + REST HTTP render queue + Studio `/api/patch` &amp; `/api/upload`** | Agent skills + CLI + cloud API |
+| **Distributed Rendering** | **Free `--shard k/N` CI/Docker sharding + [`Dockerfile`](Dockerfile) + [`docker-compose.yml`](docker-compose.yml)** | Managed cloud / Lambda rendering (paid credits) |
 
 ## Agent APIs & `SKILL.md`
 
@@ -250,9 +254,9 @@ npm run agent:http   # listens on 0.0.0.0:8124
 
 | Subsystem | Location | What it provides |
 | --- | --- | --- |
-| **Local NLE Studio** | [`src/studio/server.js`](src/studio/server.js), [`src/studio/ui.html`](src/studio/ui.html), [`src/studio/compiler.js`](src/studio/compiler.js) | Interactive browser Studio, multi-track timeline, live WebGL/HTML preview, RFC 6902 patch API, standalone HTML compiler |
-| **Motion Block Catalog &amp; Captions** | [`src/blocks/catalog.js`](src/blocks/catalog.js), [`src/studio/captions.js`](src/studio/captions.js) | 20 commercial HTML/CSS/SVG/WebGL blocks, 6 presets (16:9 / 9:16 / 1:1), SRT/VTT/Whisper word-level captions engine |
-| **1080p60 Pro Delivery Pipeline** | [`src/render/pipeline.js`](src/render/pipeline.js), [`scripts/fast-pipeline.mjs`](scripts/fast-pipeline.mjs), [`src/composition/index.js`](src/composition/index.js) | Auto-detects Chromium + FFmpeg (`libx264` CRF 18 + `aac`), sharded 2× supersampled capture, strict determinism linter |
+| **Local NLE Studio** | [`src/studio/server.js`](src/studio/server.js), [`src/studio/ui.html`](src/studio/ui.html), [`src/studio/compiler.js`](src/studio/compiler.js), [`src/studio/extraRenderers.js`](src/studio/extraRenderers.js) | Interactive browser Studio, V1+V2 multi-track timeline, real media/WAV uploads, 5 Google Font pairings, GSAP/Lottie/3D adapters, RFC 6902 patch API |
+| **Motion Block Catalog &amp; Captions** | [`src/blocks/catalog.js`](src/blocks/catalog.js), [`src/blocks/extraBlocks.js`](src/blocks/extraBlocks.js), [`src/studio/captions.js`](src/studio/captions.js) | 50 commercial HTML/CSS/SVG/WebGL/3D blocks, 6 presets (16:9 / 9:16 / 1:1), SRT/VTT/Whisper word-level captions engine |
+| **1080p60 Pro Delivery &amp; Docker** | [`src/render/pipeline.js`](src/render/pipeline.js), [`Dockerfile`](Dockerfile), [`docker-compose.yml`](docker-compose.yml), [`scripts/fast-pipeline.mjs`](scripts/fast-pipeline.mjs) | Turnkey Chromium + FFmpeg container (`libx264` CRF 18 + `aac`), `--shard k/N` distributed CI planning, strict determinism linter |
 | **Native Audio Engine** | [`src/audio/wav.js`](src/audio/wav.js), [`src/audio/flac.js`](src/audio/flac.js), [`src/audio/mixer.js`](src/audio/mixer.js), [`src/audio/synth.js`](src/audio/synth.js) | Pure-JS WAV codec, RFC 9639 FLAC encoder, multi-track `AudioTimeline` with voiceover ducking, procedural studio soundtracks |
 | **Tiled Path Tracer &amp; 3D Templates** | [`src/core/bvh.js`](src/core/bvh.js), [`src/render/tiledPathTracer.js`](src/render/tiledPathTracer.js), [`src/templates/packs.js`](src/templates/packs.js) | Flat TypedArray BVH, bit-exact `worker_threads` tiled ray tracing, GGX/dispersion/SSS, 4 one-command CPU 3D templates |
 | **Native Encoders &amp; Verification** | [`src/render/mp4.js`](src/render/mp4.js), [`src/render/h264.js`](src/render/h264.js), [`src/core/verify.js`](src/core/verify.js) | Zero-dep two-track `avc1`+`fLaC` MP4, GIF, APNG, PNG, forward/reverse SHA-256 verification &amp; parity harness |

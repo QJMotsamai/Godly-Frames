@@ -224,16 +224,48 @@
   </header>
 
   <main class="workspace">
-    <!-- LEFT SIDEBAR: BLOCK CATALOG / CAPTIONS / THEME -->
+    <!-- LEFT SIDEBAR: BLOCK CATALOG / MEDIA & V2 / CAPTIONS / THEME -->
     <aside class="sidebar">
       <div class="tabs">
-        <button class="tab active" data-left="blocks">Blocks (20)</button>
+        <button class="tab active" data-left="blocks" id="tab-blocks-btn">Blocks (50)</button>
+        <button class="tab" data-left="media">Media / V2</button>
         <button class="tab" data-left="captions">Captions</button>
         <button class="tab" data-left="theme">Theme</button>
       </div>
       <div id="left-blocks" class="scroll">
-        <input id="block-search" class="search" placeholder="Search 20 HTML / WebGL / 3D blocks...">
+        <input id="block-search" class="search" placeholder="Search 50 HTML / WebGL / 3D / GSAP blocks...">
+        <select id="block-cat-filter" style="padding:6px 8px;font-size:11.5px">
+          <option value="">All Categories (50 blocks)</option>
+        </select>
         <div id="block-list" style="display:flex;flex-direction:column;gap:8px"></div>
+      </div>
+      <div id="left-media" class="scroll" style="display:none">
+        <div class="field">
+          <label>Upload Real Image / Video / Voiceover WAV</label>
+          <input id="media-upload-input" type="file" accept=".png,.jpg,.jpeg,.webp,.svg,.mp4,.webm,.wav,.mp3">
+          <button id="btn-upload-media" class="btn-primary" style="padding:7px;margin-top:4px">Upload File to Project</button>
+        </div>
+        <div class="field">
+          <label>Add V2 Overlay / PiP / B-Roll at Playhead</label>
+          <div class="row-2">
+            <select id="ov-kind">
+              <option value="badge">LIVE Pill Badge</option>
+              <option value="image">Image / Logo PiP</option>
+              <option value="video">Video B-Roll PiP</option>
+            </select>
+            <input id="ov-dur" type="number" step="0.5" min="0.5" value="4" title="Duration (s)">
+          </div>
+          <input id="ov-src" placeholder="Text (for badge) or /uploads/... or /assets/godly-frames-hero.webp" value="GODLY v3.1 · 60 FPS">
+          <button id="btn-add-overlay" style="padding:7px;margin-top:4px">+ Add V2 Overlay at Playhead</button>
+        </div>
+        <div class="field">
+          <label>A2 Voiceover WAV (Auto-Ducks A1 Music)</label>
+          <select id="voiceover-select"><option value="">None (Music Only)</option></select>
+        </div>
+        <div class="field">
+          <label>Uploaded Assets</label>
+          <div id="upload-list" style="display:flex;flex-direction:column;gap:6px;font-size:11px;color:var(--muted)"></div>
+        </div>
       </div>
       <div id="left-captions" class="scroll" style="display:none">
         <div class="field">
@@ -252,7 +284,11 @@
       <div id="left-theme" class="scroll" style="display:none">
         <div class="field"><label>Brand Palette Presets</label><div id="theme-swatches" class="swatch-grid"></div></div>
         <div class="field">
-          <label>Studio Soundtrack</label>
+          <label>Google Font Pairing</label>
+          <select id="font-pair-select"></select>
+        </div>
+        <div class="field">
+          <label>Studio Soundtrack (A1 Music Bed)</label>
           <select id="soundtrack-select">
             <option value="launch">Launch (Commercial Synth)</option>
             <option value="cyber">Cyber (Punchy Electronic)</option>
@@ -317,7 +353,11 @@
         <div class="playhead-line" id="playhead"></div>
       </div>
       <div class="track-row">
-        <div class="track-label">Video 1</div>
+        <div class="track-label">V2 Overlay</div>
+        <div class="track-lane" id="track-overlays"></div>
+      </div>
+      <div class="track-row">
+        <div class="track-label">V1 Main</div>
         <div class="track-lane" id="track-video"></div>
       </div>
       <div class="track-row">
@@ -435,9 +475,14 @@
 
   function renderBlocksList() {
     const q = $('block-search').value.trim().toLowerCase();
+    const cat = $('block-cat-filter').value;
     const list = $('block-list');
     list.innerHTML = '';
-    const filtered = state.blocks.filter(b => !q || b.name.toLowerCase().includes(q) || b.category.toLowerCase().includes(q) || b.description.toLowerCase().includes(q));
+    const filtered = state.blocks.filter(b =>
+      (!cat || b.category === cat) &&
+      (!q || b.name.toLowerCase().includes(q) || b.category.toLowerCase().includes(q) || b.description.toLowerCase().includes(q))
+    );
+    $('tab-blocks-btn').textContent = 'Blocks (' + state.blocks.length + ')';
     for (const b of filtered) {
       const card = document.createElement('div');
       card.className = 'block-item';
@@ -544,6 +589,28 @@
       vLane.appendChild(el);
     });
 
+    const oLane = $('track-overlays');
+    oLane.innerHTML = '';
+    (state.project.overlays || []).forEach((ov, idx) => {
+      const el = document.createElement('div');
+      el.className = 'cap-cue';
+      el.style.background = 'rgba(244, 63, 94, 0.28)';
+      el.style.borderColor = 'rgba(244, 63, 94, 0.65)';
+      el.style.color = '#fecdd3';
+      el.style.cursor = 'pointer';
+      el.style.left = (((ov.start || 0) / dur) * 100).toFixed(3) + '%';
+      el.style.width = (((ov.duration || 3) / dur) * 100).toFixed(3) + '%';
+      el.textContent = '✕ [' + ov.kind + '] ' + (ov.text || ov.src || 'Overlay');
+      el.title = 'Click to remove V2 overlay';
+      el.onclick = () => {
+        const proj = structuredClone(state.project);
+        proj.overlays.splice(idx, 1);
+        saveProject({ project: proj });
+        toast('Removed V2 overlay');
+      };
+      oLane.appendChild(el);
+    });
+
     const cLane = $('track-captions');
     cLane.innerHTML = '';
     for (const cue of state.timeline.captions) {
@@ -570,9 +637,28 @@
     $('cap-enabled').checked = p.captionsEnabled !== false;
     $('cap-srt').value = p.captionsSrt || '';
     $('soundtrack-select').value = p.soundtrack || 'launch';
+    $('font-pair-select').value = p.fontPair || 'space-inter';
     $('col-primary').value = p.theme.primary || '#38e8ff';
     $('col-accent').value = p.theme.accent || '#8b5cf6';
     $('json-viewer').value = JSON.stringify(p, null, 2);
+
+    // Populate uploads + voiceover selector
+    const uploads = state.uploads || [];
+    const wavs = uploads.filter(u => u.ext === '.wav');
+    $('voiceover-select').innerHTML = '<option value="">None (Music Only)</option>' +
+      wavs.map(u => '<option value="' + u.url + '">' + u.name + '</option>').join('');
+    $('voiceover-select').value = p.voiceoverUrl || '';
+    $('upload-list').innerHTML = uploads.length
+      ? uploads.map(u => '<div style="display:flex;justify-content:space-between;gap:6px;background:var(--panel-2);padding:6px 8px;border-radius:6px"><span style="overflow:hidden;text-overflow:ellipsis">' + u.name + '</span><button data-use="' + u.url + '" style="padding:2px 6px;font-size:10px">Use</button></div>').join('')
+      : '<div>No uploaded files yet. Upload PNG, WebP, SVG, MP4, or WAV above.</div>';
+    $('upload-list').querySelectorAll('[data-use]').forEach(btn => {
+      btn.onclick = () => {
+        $('ov-src').value = btn.dataset.use;
+        if (btn.dataset.use.endsWith('.mp4') || btn.dataset.use.endsWith('.webm')) $('ov-kind').value = 'video';
+        else $('ov-kind').value = 'image';
+        toast('Loaded ' + btn.dataset.use + ' into V2 Overlay builder');
+      };
+    });
     $('pipeline-text').textContent = state.pipeline.pro1080p60Ready
       ? 'Chromium + FFmpeg 1080p60 Ready'
       : 'Local Studio · HTML5 + Zero-Dep Engine';
@@ -598,7 +684,7 @@
   document.querySelectorAll('[data-left]').forEach(btn => btn.onclick = () => {
     document.querySelectorAll('[data-left]').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
-    ['blocks','captions','theme'].forEach(id => { $('left-' + id).style.display = id === btn.dataset.left ? 'flex' : 'none'; });
+    ['blocks','media','captions','theme'].forEach(id => { $('left-' + id).style.display = id === btn.dataset.left ? 'flex' : 'none'; });
   });
   document.querySelectorAll('[data-right]').forEach(btn => btn.onclick = () => {
     document.querySelectorAll('[data-right]').forEach(b => b.classList.remove('active'));
@@ -612,6 +698,50 @@
   $('btn-next').onclick = () => { stopPlayback(); seekTo(currentTime + 1 / (state?.project?.fps || 60)); };
   $('btn-start').onclick = () => { stopPlayback(); seekTo(0); };
   $('block-search').oninput = renderBlocksList;
+  $('block-cat-filter').onchange = renderBlocksList;
+  $('font-pair-select').onchange = e => {
+    const proj = structuredClone(state.project);
+    proj.fontPair = e.target.value;
+    saveProject({ project: proj });
+  };
+  $('voiceover-select').onchange = e => {
+    const proj = structuredClone(state.project);
+    proj.voiceoverUrl = e.target.value;
+    saveProject({ project: proj }, true);
+    toast(e.target.value ? 'Linked A2 voiceover WAV with automatic A1 music ducking' : 'Removed A2 voiceover');
+  };
+  $('btn-upload-media').onclick = async () => {
+    const inp = $('media-upload-input');
+    const file = inp.files && inp.files[0];
+    if (!file) { toast('Choose a PNG, JPG, WebP, SVG, MP4, WebM, or WAV file first'); return; }
+    const res = await fetch('/api/upload?name=' + encodeURIComponent(file.name), { method: 'POST', body: file });
+    const out = await res.json();
+    if (!out.ok) { toast('Upload failed: ' + out.error); return; }
+    state.uploads = out.uploads;
+    $('ov-src').value = out.url;
+    renderAll(false);
+    toast('Uploaded ' + file.name + ' (' + Math.round(out.bytes / 1024) + ' KB)');
+  };
+  $('btn-add-overlay').onclick = () => {
+    const proj = structuredClone(state.project);
+    proj.overlays = proj.overlays || [];
+    const kind = $('ov-kind').value;
+    const val = $('ov-src').value.trim();
+    proj.overlays.push({
+      id: 'ov-' + Date.now(),
+      type: kind,
+      kind,
+      start: Number(currentTime.toFixed(2)),
+      duration: Math.max(0.5, Number($('ov-dur').value) || 3),
+      label: kind === 'badge' ? val : 'Overlay',
+      url: kind !== 'badge' ? val : '',
+      position: kind === 'badge' ? 'pip-tl' : 'pip-br',
+      opacity: 0.96,
+      scale: 1,
+    });
+    saveProject({ project: proj });
+    toast('Added V2 ' + kind + ' overlay at ' + currentTime.toFixed(1) + 's');
+  };
 
   $('preset-select').onchange = e => { stopPlayback(); selectedClipIdx = 0; currentTime = 0; saveProject({ preset: e.target.value }, true); };
   $('aspect-select').onchange = e => {
@@ -668,6 +798,9 @@
     $('preset-select').value = data.project.id;
     $('cap-style').innerHTML = data.captionStyles.map(s => '<option value="' + s.id + '">' + s.name + '</option>').join('');
     $('cap-style').value = data.project.captionStyle || 'glass-pill';
+    $('font-pair-select').innerHTML = (data.fontPairs || []).map(f => '<option value="' + f.id + '">' + f.name + '</option>').join('');
+    $('block-cat-filter').innerHTML = '<option value="">All Categories (' + data.blocks.length + ' blocks)</option>' +
+      (data.categories || []).map(c => '<option value="' + c.id + '">' + c.label + '</option>').join('');
     audioEl.src = '/api/audio.wav?v=' + Date.now();
     renderAll(false);
     frame.onload = () => seekTo(0.8);

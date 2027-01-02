@@ -11,6 +11,45 @@
  */
 import { BLOCK_MAP, THEME_PRESETS } from '../blocks/catalog.js';
 import { parseCaptions } from './captions.js';
+import { EXTRA_SHADERS_JS, EXTRA_BLOCKS_CASES_JS, CANVAS3D_HELPER_JS } from './extraRenderers.js';
+
+export const FONT_PAIRS = {
+  'space-inter': {
+    id: 'space-inter', name: 'Space Grotesk + Inter',
+    googleQuery: 'Space+Grotesk:wght@700;800&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@500;700',
+    display: '"Space Grotesk", "Inter", system-ui, sans-serif',
+    body: '"Inter", system-ui, sans-serif',
+    mono: '"JetBrains Mono", ui-monospace, monospace',
+  },
+  'jakarta-inter': {
+    id: 'jakarta-inter', name: 'Plus Jakarta Sans + Inter',
+    googleQuery: 'Plus+Jakarta+Sans:wght@700;800&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@500;700',
+    display: '"Plus Jakarta Sans", "Inter", system-ui, sans-serif',
+    body: '"Inter", system-ui, sans-serif',
+    mono: '"JetBrains Mono", ui-monospace, monospace',
+  },
+  'syne-mono': {
+    id: 'syne-mono', name: 'Syne + JetBrains Mono',
+    googleQuery: 'Syne:wght@700;800&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@500;700',
+    display: '"Syne", system-ui, sans-serif',
+    body: '"Inter", system-ui, sans-serif',
+    mono: '"JetBrains Mono", ui-monospace, monospace',
+  },
+  'playfair-inter': {
+    id: 'playfair-inter', name: 'Playfair Display + Inter',
+    googleQuery: 'Playfair+Display:wght@700;900&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@500;700',
+    display: '"Playfair Display", Georgia, serif',
+    body: '"Inter", system-ui, sans-serif',
+    mono: '"JetBrains Mono", ui-monospace, monospace',
+  },
+  'outfit-mono': {
+    id: 'outfit-mono', name: 'Outfit + JetBrains Mono',
+    googleQuery: 'Outfit:wght@700;900&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@500;700',
+    display: '"Outfit", system-ui, sans-serif',
+    body: '"Inter", system-ui, sans-serif',
+    mono: '"JetBrains Mono", ui-monospace, monospace',
+  },
+};
 
 function escHtml(v) {
   return String(v ?? '')
@@ -48,16 +87,32 @@ export function computeTimeline(project) {
   });
   const totalDuration = Number(Math.max(1, cursor).toFixed(4));
   const captions = project?.captionsEnabled !== false ? parseCaptions(project?.captionsSrt || project?.captions || []) : [];
-  return { clips: timed, totalDuration, captions };
+  const overlays = (Array.isArray(project?.overlays) ? project.overlays : []).map((ov, i) => ({
+    id: ov.id || `ov-${i + 1}`,
+    type: ov.type || ov.kind || 'image', // 'image' | 'video' | 'badge'
+    url: ov.url || ov.src || '',
+    label: ov.label || ov.text || 'Overlay',
+    start: Math.max(0, Number(ov.start) || 0),
+    duration: Math.max(0.25, Number(ov.duration) || 3),
+    position: ov.position || 'pip-br', // 'pip-br' | 'pip-tr' | 'pip-bl' | 'pip-tl' | 'full-blend'
+    opacity: ov.opacity === undefined ? 0.96 : Number(ov.opacity),
+    scale: ov.scale === undefined ? 1 : Number(ov.scale),
+  }));
+  return { clips: timed, totalDuration, captions, overlays };
 }
 
 /** Compile a Godly Studio project JSON into a standalone, seek-deterministic HTML document. */
-export function compileCompositionHtml(project, { assetBaseUrl = '' } = {}) {
+export function compileCompositionHtml(project, { assetBaseUrl = '', loadGoogleFonts = false } = {}) {
   const width = Math.max(320, Number(project?.width) || 1920);
   const height = Math.max(240, Number(project?.height) || 1080);
   const fps = Math.max(10, Math.min(120, Number(project?.fps) || 60));
-  const theme = { ...THEME_PRESETS.obsidian, ...(project?.theme || {}) };
-  const { clips, totalDuration, captions } = computeTimeline(project);
+  const fontPair = FONT_PAIRS[project?.fontPair] || (loadGoogleFonts ? FONT_PAIRS['space-inter'] : null);
+  const theme = {
+    ...THEME_PRESETS.obsidian,
+    ...(project?.theme || {}),
+    ...(fontPair ? { fontDisplay: fontPair.display, fontBody: fontPair.body, fontMono: fontPair.mono } : {}),
+  };
+  const { clips, totalDuration, captions, overlays } = computeTimeline(project);
   const isVertical = height > width;
   const isSquare = Math.abs(width - height) / Math.max(width, height) < 0.15;
 
@@ -66,12 +121,18 @@ export function compileCompositionHtml(project, { assetBaseUrl = '' } = {}) {
     name: project?.name || 'Godly Frames Composition',
     width, height, fps, totalDuration, isVertical, isSquare,
     theme,
+    fontPair: project?.fontPair || 'space-inter',
     captionStyle: project?.captionStyle || 'glass-pill',
     captionsEnabled: project?.captionsEnabled !== false,
     assetBaseUrl,
     clips,
+    overlays,
     captions,
   };
+
+  const fontLink = loadGoogleFonts && fontPair
+    ? `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=${fontPair.googleQuery}&display=swap">`
+    : '';
 
   const trackMetaHtml = clips.map((c, idx) =>
     `  <div class="gf-meta-clip" data-start="${c.start}" data-duration="${c.duration}" data-track-index="${idx}" data-block="${escHtml(c.blockId)}" hidden></div>`
@@ -83,6 +144,7 @@ export function compileCompositionHtml(project, { assetBaseUrl = '' } = {}) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escHtml(runtimeData.name)} — Godly Frames v3</title>
+${fontLink}
 <style>
   :root {
     --bg: ${theme.bg};
@@ -328,6 +390,7 @@ ${trackMetaHtml}
   <div id="stage" class="${isVertical ? 'gf-vertical' : ''} ${isSquare ? 'gf-square' : ''}">
     <div class="gf-grid-bg"></div>
     <div id="scene-layer"></div>
+    <div id="overlay-layer" style="position:absolute;inset:0;pointer-events:none;z-index:25"></div>
     <div id="captions-layer"></div>
     <div id="flash-overlay"></div>
     <div id="progress-bar"></div>
@@ -338,9 +401,12 @@ ${trackMetaHtml}
   const DATA = ${safeJson(runtimeData)};
   const stage = document.getElementById('stage');
   const sceneLayer = document.getElementById('scene-layer');
+  const overlayLayer = document.getElementById('overlay-layer');
   const captionsLayer = document.getElementById('captions-layer');
   const progressBar = document.getElementById('progress-bar');
   const flashOverlay = document.getElementById('flash-overlay');
+  const gsapTimelines = [];
+  const lottieAnims = [];
 
   const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
   const mix = (a, b, t) => a + (b - a) * t;
@@ -413,10 +479,12 @@ ${trackMetaHtml}
           vec3 col = mix(vec3(0.02, 0.03, 0.08) + halo, orb, sphere);
           gl_FragColor = vec4(col, 1.0);
         }\`;
+      ${EXTRA_SHADERS_JS}
       const compile = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
       const prog = gl.createProgram();
       gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
-      gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, variant === 'holo' ? fsHolo : fsAurora));
+      const frag = variant === 'holo' ? fsHolo : variant === 'cyber' ? fsCyber : variant === 'chrome' ? fsChrome : fsAurora;
+      gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, frag));
       gl.linkProgram(prog);
       const buf = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -698,6 +766,7 @@ ${trackMetaHtml}
             '<div style="font-size:calc(22 * var(--u));color:var(--muted);margin-top:calc(10 * var(--u))">' + esc(p.topic) + '</div>' +
           '</div></div>';
       }
+      ${EXTRA_BLOCKS_CASES_JS}
       default: {
         // cta-endcard-lockup
         return '<div style="display:flex;flex-direction:column;align-items:center;gap:calc(28 * var(--u));text-align:center">' +
@@ -730,6 +799,39 @@ ${trackMetaHtml}
     }).join('') + '</div>';
   }
 
+  ${CANVAS3D_HELPER_JS}
+
+  function renderOverlays(time) {
+    const ovs = DATA.overlays || [];
+    if (!ovs.length) { overlayLayer.innerHTML = ''; return; }
+    const active = ovs.filter(o => time >= o.start && time <= o.start + o.duration);
+    if (!active.length) { overlayLayer.innerHTML = ''; return; }
+    overlayLayer.innerHTML = active.map(o => {
+      const lt = Math.max(0, time - o.start);
+      const fade = outCubic(clamp(lt / 0.25, 0, 1)) * outCubic(clamp((o.start + o.duration - time) / 0.25, 0, 1));
+      const op = (o.opacity * fade).toFixed(3);
+      const posMap = {
+        'pip-br': 'right:calc(40 * var(--u));bottom:calc(44 * var(--u));width:26%;aspect-ratio:16/10;',
+        'pip-tr': 'right:calc(40 * var(--u));top:calc(40 * var(--u));width:26%;aspect-ratio:16/10;',
+        'pip-bl': 'left:calc(40 * var(--u));bottom:calc(44 * var(--u));width:26%;aspect-ratio:16/10;',
+        'pip-tl': 'left:calc(40 * var(--u));top:calc(40 * var(--u));width:26%;aspect-ratio:16/10;',
+        'full-blend': 'inset:0;width:100%;height:100%;mix-blend-mode:screen;',
+      };
+      const boxCss = posMap[o.position] || posMap['pip-br'];
+      if (o.type === 'badge') {
+        return '<div class="gf-pill" style="position:absolute;' + boxCss + 'width:auto;aspect-ratio:auto;opacity:' + op + '"><span class="gf-dot"></span>' + esc(o.label) + '</div>';
+      }
+      if (o.type === 'video') {
+        return '<div style="position:absolute;' + boxCss + 'border-radius:calc(20 * var(--u));overflow:hidden;border:2px solid var(--primary);box-shadow:0 20px 60px rgba(0,0,0,0.65);opacity:' + op + ';transform:scale(' + o.scale + ')"><video class="gf-ov-video" data-lt="' + lt.toFixed(4) + '" src="' + esc(resolveMedia(o.url)) + '" muted playsinline preload="auto" style="width:100%;height:100%;object-fit:cover"></video></div>';
+      }
+      return '<div style="position:absolute;' + boxCss + 'border-radius:calc(20 * var(--u));overflow:hidden;border:2px solid var(--primary);box-shadow:0 20px 60px rgba(0,0,0,0.65);opacity:' + op + ';transform:scale(' + o.scale + ')"><img src="' + esc(resolveMedia(o.url)) + '" alt="' + esc(o.label) + '" style="width:100%;height:100%;object-fit:cover"/></div>';
+    }).join('');
+    overlayLayer.querySelectorAll('video.gf-ov-video').forEach(v => {
+      const target = Number(v.dataset.lt) || 0;
+      if (Number.isFinite(v.duration) && v.duration > 0) v.currentTime = target % v.duration;
+    });
+  }
+
   let lastClipId = null;
   function seek(rawTime) {
     const t = clamp(Number(rawTime) || 0, 0, DATA.totalDuration);
@@ -743,7 +845,6 @@ ${trackMetaHtml}
     const lt = Math.max(0, t - clip.start);
     const u = clamp(lt / Math.max(0.001, clip.duration), 0, 1);
 
-    // Compute smooth transition transform/opacity on clip entry
     let tStyle = '';
     const tr = clamp(lt / 0.32, 0, 1);
     const te = outCubic(tr);
@@ -752,14 +853,14 @@ ${trackMetaHtml}
     else if (clip.transition === 'zoom') tStyle = 'transform:scale(' + (1.12 - 0.12 * te).toFixed(4) + ');opacity:' + te.toFixed(3);
     flashOverlay.style.opacity = (clip.start > 0 && lt < 0.14) ? ((1 - lt / 0.14) * 0.24).toFixed(3) : '0';
 
-    // Preserve WebGL canvas across frames of the same clip to avoid recreating GL context
     if (lastClipId !== clip.id) {
       webglCache.clear();
       lastClipId = clip.id;
     }
     const existingCanvas = sceneLayer.querySelector('canvas.gf-webgl');
     const html = '<div class="gf-scene" style="' + tStyle + '">' + renderBlockHtml(clip, lt, u) + '</div>';
-    if (existingCanvas && (clip.blockId === 'webgl-aurora-hero' || clip.blockId === 'webgl-3d-holo-stage')) {
+    const isShaderBlock = ['webgl-aurora-hero', 'webgl-3d-holo-stage', 'webgl-cyber-grid', 'webgl-liquid-chrome'].includes(clip.blockId);
+    if (existingCanvas && isShaderBlock) {
       sceneLayer.innerHTML = html;
       const freshCanvas = sceneLayer.querySelector('canvas.gf-webgl');
       if (freshCanvas) {
@@ -771,12 +872,34 @@ ${trackMetaHtml}
       const cv = sceneLayer.querySelector('canvas.gf-webgl');
       if (cv) renderWebglShader(cv, cv.dataset.shader, lt);
     }
+    const cv3d = sceneLayer.querySelector('canvas.gf-canvas3d');
+    if (cv3d) renderCanvas3D(cv3d, lt);
 
+    // Sync any registered external GSAP timelines or Lottie vector players deterministically
+    for (let i = 0; i < gsapTimelines.length; i++) {
+      try { gsapTimelines[i].pause(); gsapTimelines[i].time(t, false); } catch {}
+    }
+    for (let i = 0; i < lottieAnims.length; i++) {
+      try { lottieAnims[i].goToAndStop(t * DATA.fps, true); } catch {}
+    }
+
+    renderOverlays(t);
     renderCaptions(t);
   }
 
-  // Expose unified deterministic seek contracts (Godly v3 + HyperFrames-compatible)
-  window.__godly = { seek, data: DATA, version: '3.0.0' };
+  async function ready() {
+    if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch {} }
+    const imgs = Array.from(document.images || []);
+    await Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(r => { img.onload = r; img.onerror = r; })));
+    return true;
+  }
+
+  // Expose unified deterministic seek contracts (Godly v3.1 + GSAP/Lottie + HyperFrames-compatible)
+  window.__godly = {
+    seek, ready, data: DATA, version: '3.1.0',
+    registerGsap: tl => { if (tl) gsapTimelines.push(tl); },
+    registerLottie: anim => { if (anim) lottieAnims.push(anim); },
+  };
   window.godlySeek = seek;
   window.frame = function (t) { seek(t); };
 

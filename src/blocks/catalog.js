@@ -6,6 +6,8 @@
  * and Godly Frames path-traced 3D asset slots — zero cloud credits, zero vendor lock-in.
  */
 
+import { EXTRA_BLOCKS } from './extraBlocks.js';
+
 export const BLOCK_CATEGORIES = [
   { id: 'hero', label: 'Hero & Intros' },
   { id: 'typography', label: 'Kinetic Type' },
@@ -313,6 +315,7 @@ export const BLOCK_CATALOG = [
       footer: 'APACHE 2.0 · LOCAL STUDIO · 1080P60 · ZERO CLOUD CREDITS',
     },
   },
+  ...EXTRA_BLOCKS,
 ];
 
 export const BLOCK_MAP = Object.fromEntries(BLOCK_CATALOG.map(b => [b.id, b]));

@@ -42,8 +42,23 @@ export function probePipeline() {
 }
 
 /**
+ * Compute deterministic frame window for distributed CI / Docker shard rendering.
+ * Example: `computeShardWindow(360, '2/4')` => `{ index: 2, total: 4, startFrame: 90, endFrame: 180, frames: 90 }`.
+ */
+export function computeShardWindow(totalFrames, shardSpec = '1/1') {
+  const m = /^(\d+)\/(\d+)$/.exec(String(shardSpec || '1/1').trim());
+  if (!m) throw new Error(`Invalid --shard "${shardSpec}". Use format "k/N", e.g. "1/4".`);
+  const index = Number(m[1]), total = Number(m[2]);
+  if (total < 1 || index < 1 || index > total) throw new Error(`Shard "${shardSpec}" out of range.`);
+  const startFrame = Math.floor(((index - 1) * totalFrames) / total);
+  const endFrame = Math.floor((index * totalFrames) / total);
+  return { index, total, startFrame, endFrame, frames: Math.max(0, endFrame - startFrame) };
+}
+
+/**
  * Build a Godly Studio project into production output:
  *  - Always writes the deterministic compiled HTML composition (and optional WAV audio)
+ *  - Supports distributed `--shard k/N` planning for parallel CI/Docker rendering
  *  - When Chromium + FFmpeg are available and `format === 'mp4'`, invokes the
  *    sharded 2x-supersampled Chromium + FFmpeg libx264/AAC pipeline (`scripts/fast-pipeline.mjs`).
  */
@@ -51,6 +66,7 @@ export function buildComposition(project, {
   out = 'out/godly-video.mp4',
   scale = 1,
   workers,
+  shard = '1/1',
   includeAudio = true,
   assetBaseUrl = '',
 } = {}) {
@@ -58,7 +74,10 @@ export function buildComposition(project, {
   const outPath = resolve(out);
   mkdirSync(dirname(outPath), { recursive: true });
   const timeline = computeTimeline(project);
-  const html = compileCompositionHtml(project, { assetBaseUrl });
+  const fps = project.fps || 60;
+  const totalFrames = Math.max(1, Math.round(timeline.totalDuration * fps));
+  const shardWindow = computeShardWindow(totalFrames, shard);
+  const html = compileCompositionHtml(project, { assetBaseUrl, loadGoogleFonts: true });
 
   const stem = basename(outPath).replace(/\.[^.]+$/, '');
   const htmlPath = outPath.endsWith('.html') ? outPath : resolve(dirname(outPath), `${stem}.html`);
@@ -85,8 +104,9 @@ export function buildComposition(project, {
       wavPath,
       width: project.width || 1920,
       height: project.height || 1080,
-      fps: project.fps || 60,
+      fps,
       duration: timeline.totalDuration,
+      shard: shardWindow,
       probe,
     };
   }
@@ -139,9 +159,10 @@ export function buildComposition(project, {
     wavPath,
     width: project.width || 1920,
     height: project.height || 1080,
-    fps: project.fps || 60,
+    fps,
     duration: timeline.totalDuration,
+    shard: shardWindow,
     probe,
-    nextStep: 'Install Chromium + FFmpeg on your machine to render this 1080p60 HTML/WebGL composition straight to libx264+AAC MP4, or open the compiled HTML in any browser.',
+    nextStep: 'Run inside the bundled Dockerfile (`docker compose up`) or install Chromium + FFmpeg to render 1080p60 libx264+AAC MP4 directly.',
   };
 }
