@@ -43,6 +43,8 @@
     "fast:doctor": "bun scripts/fast-pipeline.mjs --doctor",
     "agent:http": "node src/cli/agent.mjs http",
     "agent:mcp": "node src/cli/agent.mjs mcp",
+    "studio": "node src/cli/godly.mjs studio",
+    "build:demo": "node src/cli/godly.mjs build saas-launch-1080p --out out/saas-launch.html",
     "test": "node --test tests/*.test.mjs"
   },
   "optionalDependencies": {

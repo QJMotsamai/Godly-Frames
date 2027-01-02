@@ -439,7 +439,65 @@ async function main() {
   }
   if (command === 'formats') {
     const { probeEncoders, FORMATS } = await import('../render/encoders.js');
-    console.log(JSON.stringify({ formats: FORMATS, ...probeEncoders() }, null, 2));
+    const { probePipeline } = await import('../render/pipeline.js');
+    console.log(JSON.stringify({ formats: FORMATS, ...probeEncoders(), pipeline: probePipeline() }, null, 2));
+    return;
+  }
+  if (command === 'studio') {
+    const { createStudioServer } = await import('../studio/server.js');
+    const port = number('port', Number(process.env.PORT) || 3333);
+    const host = options.host || '0.0.0.0';
+    const preset = options.preset || positional[0] || 'saas-launch-1080p';
+    const studio = createStudioServer({ preset });
+    const bound = await studio.listen(port, host);
+    console.log(`Godly Frames Studio v3 listening on http://${bound.host}:${bound.port} (preset: ${preset})`);
+    return;
+  }
+  if (command === 'blocks') {
+    const { listBlocks, listPresets, BLOCK_CATEGORIES } = await import('../blocks/catalog.js');
+    const { CAPTION_STYLES } = await import('../studio/captions.js');
+    console.log(JSON.stringify({
+      categories: BLOCK_CATEGORIES,
+      blocks: listBlocks(options.category || null),
+      presets: listPresets(),
+      captionStyles: CAPTION_STYLES,
+    }, null, 2));
+    return;
+  }
+  if (command === 'captions') {
+    const { parseCaptions } = await import('../studio/captions.js');
+    const file = positional[0];
+    if (!file) throw new Error('Supply an SRT, WebVTT, or Whisper/Deepgram JSON captions file');
+    const cues = parseCaptions(readFileSync(resolve(file), 'utf8'));
+    console.log(JSON.stringify({ ok: true, file: resolve(file), cues: cues.length, sample: cues.slice(0, 3) }, null, 2));
+    return;
+  }
+  if (command === 'build') {
+    const { createProjectFromPreset } = await import('../blocks/catalog.js');
+    const { buildComposition } = await import('../render/pipeline.js');
+    const source = positional[0] || 'saas-launch-1080p';
+    let project;
+    if (source.endsWith('.json')) {
+      project = JSON.parse(readFileSync(resolve(source), 'utf8'));
+    } else {
+      project = createProjectFromPreset(source);
+    }
+    if (options.width) project.width = Number(options.width);
+    if (options.height) project.height = Number(options.height);
+    if (options.fps) project.fps = Number(options.fps);
+    if (options.soundtrack) project.soundtrack = String(options.soundtrack);
+    if (options.captions) {
+      project.captionsEnabled = true;
+      project.captionsSrt = readFileSync(resolve(options.captions), 'utf8');
+    }
+    if (options['caption-style']) project.captionStyle = String(options['caption-style']);
+    const report = buildComposition(project, {
+      out: options.out || `out/${project.id || 'godly-video'}.mp4`,
+      scale: number('scale', 1),
+      workers: options.workers ? Number(options.workers) : undefined,
+      includeAudio: !bool('no-audio'),
+    });
+    console.log(JSON.stringify(report, null, 2));
     return;
   }
   if (command === 'init') {
