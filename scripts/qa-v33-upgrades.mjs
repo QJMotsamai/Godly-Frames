@@ -13,7 +13,7 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { THEME_PRESETS, BLOCK_MAP } from '../src/blocks/catalog.js';
 import { compileCompositionHtml } from '../src/studio/compiler.js';
-import { detectBestH264Encoder, renderProjectAudio } from '../src/render/pipeline.js';
+import { detectBestH264Encoder, renderProjectAudio, ensureBrowserPlayableVideo } from '../src/render/pipeline.js';
 import { inspectComposition } from './visual-inspect.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -28,17 +28,25 @@ function runCmd(cmd, args, label) {
 }
 
 async function main() {
-  // 1. Generate a real 4-second synthetic WebM (VP8 + Opus — universally decoded by open-source Chromium Headless Shell)
-  const sampleVideo = join(OUT_DIR, 'sample-broll.webm');
+  // 1. Generate a REAL H.264 + AAC .mp4 (identical to iPhone/Loom footage) and auto-transcode via ensureBrowserPlayableVideo()
+  const sampleMp4 = join(OUT_DIR, 'sample-broll.mp4');
   runCmd('ffmpeg', [
     '-y', '-hide_banner', '-loglevel', 'error',
     '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30:duration=4',
-    '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=4',
-    '-c:v', 'libvpx', '-b:v', '1M', '-g', '15',
-    '-c:a', 'libopus', '-b:a', '96k', '-shortest', sampleVideo,
-  ], 'generate synthetic WebM');
+    '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100:duration=4',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast', '-g', '15',
+    '-c:a', 'aac', '-b:a', '128k', '-shortest', sampleMp4,
+  ], 'generate real H.264+AAC MP4');
 
-  // 2. Build hybrid v3.3 project using the new Swiss Editorial Paper (light) theme + real video + bespoke custom HTML/SVG scene
+  const proxied = ensureBrowserPlayableVideo(sampleMp4, { proxyDir: OUT_DIR });
+  if (!proxied.transcoded || !proxied.path.endsWith('.webm') || !existsSync(proxied.path)) {
+    throw new Error(`Expected H.264 MP4 auto-proxy to .webm, got: ${JSON.stringify(proxied)}`);
+  }
+  const proxiedCached = ensureBrowserPlayableVideo(sampleMp4, { proxyDir: OUT_DIR });
+  if (!proxiedCached.cached) throw new Error('Expected second ensureBrowserPlayableVideo call to hit SHA-256 cache');
+  const sampleVideo = proxied.path;
+
+  // 2. Build hybrid v3.3 project using the original H.264 .mp4 for audio extraction + proxied .webm for open-source Chromium
   const project = {
     id: 'qa-v33-hybrid',
     name: 'v3.3 Hybrid Video + Bespoke Scene QA',
@@ -57,7 +65,7 @@ async function main() {
         transition: 'fade',
         props: {
           ...BLOCK_MAP['video-broll-stage'].defaultProps,
-          videoUrl: sampleVideo,
+          videoUrl: sampleMp4,
           layout: 'device-frame',
           trimStart: 0.4,
           videoVolume: 1.0,

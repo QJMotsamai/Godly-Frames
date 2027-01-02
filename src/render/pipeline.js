@@ -11,9 +11,10 @@
  *    renders deterministic mixed WAV soundtrack, and supports native CPU 3D/MP4 fallback.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { cpus, tmpdir } from 'node:os';
-import { dirname, resolve, basename, join } from 'node:path';
+import { dirname, extname, resolve, basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compileCompositionHtml, computeTimeline } from '../studio/compiler.js';
 import { renderSoundtrack } from '../audio/synth.js';
@@ -95,6 +96,63 @@ export function computeShardWindow(totalFrames, shardSpec = '1/1') {
   const startFrame = Math.floor(((index - 1) * totalFrames) / total);
   const endFrame = Math.floor((index * totalFrames) / total);
   return { index, total, startFrame, endFrame, frames: Math.max(0, endFrame - startFrame) };
+}
+
+const TRANSCODE_VIDEO_EXTS = new Set(['.mp4', '.mov', '.m4v', '.mkv', '.avi']);
+
+/**
+ * Guarantee any local video (iPhone HEVC/H.264 .mov/.mp4, Loom screen recording, etc.)
+ * plays & seeks frame-exact inside open-source Chromium Headless Shell by auto-creating
+ * a deterministic SHA-256 cached VP8/Opus .webm proxy with tight 15-frame keyframe intervals.
+ */
+export function ensureBrowserPlayableVideo(filePath, {
+  proxyDir = DEFAULT_UPLOADS_DIR,
+  ffmpegBin = null,
+} = {}) {
+  if (!filePath) return { path: filePath, originalPath: filePath, transcoded: false, cached: false };
+  const abs = resolve(filePath);
+  if (!existsSync(abs)) return { path: filePath, originalPath: abs, transcoded: false, cached: false };
+  const ext = extname(abs).toLowerCase();
+  if (!TRANSCODE_VIDEO_EXTS.has(ext)) {
+    return { path: abs, originalPath: abs, transcoded: false, cached: false };
+  }
+  const bin = ffmpegBin || whichBin(['ffmpeg']);
+  if (!bin) {
+    return { path: abs, originalPath: abs, transcoded: false, cached: false, reason: 'ffmpeg-not-installed' };
+  }
+  const st = statSync(abs);
+  const sig = createHash('sha256')
+    .update(`${abs}|${st.size}|${Math.floor(st.mtimeMs)}`)
+    .digest('hex')
+    .slice(0, 16);
+  const targetDir = resolve(proxyDir);
+  mkdirSync(targetDir, { recursive: true });
+  const proxyName = `proxy-${sig}.webm`;
+  const proxyPath = join(targetDir, proxyName);
+  if (existsSync(proxyPath) && statSync(proxyPath).size > 256) {
+    return { path: proxyPath, name: proxyName, originalPath: abs, transcoded: true, cached: true };
+  }
+  const res = spawnSync(bin, [
+    '-y', '-hide_banner', '-loglevel', 'error',
+    '-i', abs,
+    '-c:v', 'libvpx', '-b:v', '2.5M', '-deadline', 'realtime', '-cpu-used', '4', '-g', '15', '-pix_fmt', 'yuv420p',
+    '-c:a', 'libopus', '-b:a', '128k',
+    proxyPath,
+  ], { encoding: 'utf8', timeout: 180000 });
+  if (res.status === 0 && existsSync(proxyPath) && statSync(proxyPath).size > 256) {
+    return { path: proxyPath, name: proxyName, originalPath: abs, transcoded: true, cached: false };
+  }
+  // Retry video-only (for silent screen recordings without an audio stream)
+  const resSilent = spawnSync(bin, [
+    '-y', '-hide_banner', '-loglevel', 'error',
+    '-i', abs, '-an',
+    '-c:v', 'libvpx', '-b:v', '2.5M', '-deadline', 'realtime', '-cpu-used', '4', '-g', '15', '-pix_fmt', 'yuv420p',
+    proxyPath,
+  ], { encoding: 'utf8', timeout: 180000 });
+  if (resSilent.status === 0 && existsSync(proxyPath) && statSync(proxyPath).size > 256) {
+    return { path: proxyPath, name: proxyName, originalPath: abs, transcoded: true, cached: false };
+  }
+  return { path: abs, originalPath: abs, transcoded: false, cached: false, error: res.stderr || resSilent.stderr };
 }
 
 function resolveLocalMedia(ref, uploadsDir) {
@@ -280,7 +338,27 @@ export function buildComposition(project, {
   const fps = project.fps || 60;
   const totalFrames = Math.max(1, Math.round(timeline.totalDuration * fps));
   const shardWindow = computeShardWindow(totalFrames, shard);
-  const html = compileCompositionHtml(project, { assetBaseUrl, loadGoogleFonts: true });
+
+  // Auto-proxy any local H.264/HEVC .mp4/.mov video clips to VP8 .webm for open-source Chromium frame-exact seeking
+  // while keeping original high-quality files intact for renderProjectAudio() extraction.
+  const htmlProject = structuredClone(project);
+  const ffmpegBin = probe.ffmpeg;
+  if (ffmpegBin) {
+    const rewriteVideoRef = (ref) => {
+      const local = resolveLocalMedia(ref, uploadsDir);
+      if (!local) return ref;
+      const proxied = ensureBrowserPlayableVideo(local, { proxyDir: uploadsDir, ffmpegBin });
+      if (proxied.transcoded && proxied.name) return `/uploads/${proxied.name}`;
+      return ref;
+    };
+    for (const clip of (htmlProject.clips || [])) {
+      if (clip?.props?.videoUrl) clip.props.videoUrl = rewriteVideoRef(clip.props.videoUrl);
+    }
+    for (const ov of (htmlProject.overlays || [])) {
+      if (ov?.type === 'video' && ov.url) ov.url = rewriteVideoRef(ov.url);
+    }
+  }
+  const html = compileCompositionHtml(htmlProject, { assetBaseUrl, loadGoogleFonts: true });
 
   const stem = basename(outPath).replace(/\.[^.]+$/, '');
   const htmlPath = outPath.endsWith('.html') ? outPath : resolve(dirname(outPath), `${stem}.html`);

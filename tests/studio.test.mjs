@@ -7,7 +7,7 @@ import { join, basename, resolve } from 'node:path';
 import { parseCaptions, getCaptionAtTime, formatSrt, CAPTION_STYLES } from '../src/studio/captions.js';
 import { BLOCK_CATALOG, THEME_PRESETS, listBlocks, listPresets, createProjectFromPreset, SAMPLE_SRT } from '../src/blocks/catalog.js';
 import { compileCompositionHtml, computeTimeline, FONT_PAIRS } from '../src/studio/compiler.js';
-import { computeShardWindow, computeWaveformPeaks, detectBestH264Encoder } from '../src/render/pipeline.js';
+import { computeShardWindow, computeWaveformPeaks, detectBestH264Encoder, ensureBrowserPlayableVideo } from '../src/render/pipeline.js';
 import { createStudioServer } from '../src/studio/server.js';
 import { lintComposition } from '../src/composition/index.js';
 import { encodeWav } from '../src/audio/wav.js';
@@ -105,6 +105,9 @@ test('Compiler emits V2 overlays, seekAsync video barrier, bespoke custom-html-s
   const enc = detectBestH264Encoder(null, 'cpu');
   assert.equal(enc.encoder, 'libx264');
   assert.equal(enc.hw, false);
+
+  const webmPassthrough = ensureBrowserPlayableVideo('docs/assets/godly-frames-hero.webp');
+  assert.equal(webmPassthrough.transcoded, false);
 
   // Stress-test ALL 52 blocks with hostile long copy & XSS payloads across 16:9, 9:16, and 1:1
   for (const [w, h] of [[1920, 1080], [1080, 1920], [1080, 1080]]) {

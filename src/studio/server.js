@@ -9,7 +9,7 @@
  *  - Live project state, block catalog, presets, RFC 6902 patch endpoint & export APIs
  */
 import { createServer } from 'node:http';
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, openSync, readSync, closeSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { resolve, dirname, extname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -19,7 +19,7 @@ import {
 import { CAPTION_STYLES, parseCaptions } from './captions.js';
 import { compileCompositionHtml, computeTimeline, FONT_PAIRS } from './compiler.js';
 import {
-  probePipeline, buildComposition, renderProjectAudio, computeWaveformPeaks,
+  probePipeline, buildComposition, renderProjectAudio, computeWaveformPeaks, ensureBrowserPlayableVideo,
 } from '../render/pipeline.js';
 import { encodeWav } from '../audio/wav.js';
 import { applyPatch } from '../core/patch.js';
@@ -134,7 +134,7 @@ export function createStudioServer({
   };
 
   const getStatePayload = () => ({
-    version: '3.2.0',
+    version: '3.3.0',
     project: activeProject,
     timeline: computeTimeline(activeProject),
     blocks: BLOCK_CATALOG,
@@ -168,7 +168,7 @@ export function createStudioServer({
         return;
       }
 
-      // Uploaded user media / video / voiceover files
+      // Uploaded user media / video / voiceover files (with HTTP 206 byte-range support for <video> seeking)
       if (req.method === 'GET' && pathname.startsWith('/uploads/')) {
         const rel = basename(pathname.slice('/uploads/'.length));
         const full = resolve(UPLOADS_DIR, rel);
@@ -176,22 +176,58 @@ export function createStudioServer({
           res.writeHead(404); res.end('Not found'); return;
         }
         const mime = MIME[extname(full).toLowerCase()] || 'application/octet-stream';
-        res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': 'no-store' });
+        const total = statSync(full).size;
+        const range = req.headers.range;
+        if (range) {
+          const m = /bytes=(\d*)-(\d*)/.exec(range);
+          if (m) {
+            const start = m[1] ? Number(m[1]) : 0;
+            const end = m[2] ? Math.min(total - 1, Number(m[2])) : total - 1;
+            if (start <= end && start < total) {
+              const len = end - start + 1;
+              const buf = Buffer.allocUnsafe(len);
+              const fd = openSync(full, 'r');
+              try { readSync(fd, buf, 0, len, start); } finally { closeSync(fd); }
+              res.writeHead(206, {
+                'Content-Type': mime,
+                'Accept-Ranges': 'bytes',
+                'Content-Range': `bytes ${start}-${end}/${total}`,
+                'Content-Length': String(len),
+                'Cache-Control': 'no-store',
+              });
+              res.end(buf);
+              return;
+            }
+          }
+        }
+        res.writeHead(200, { 'Content-Type': mime, 'Accept-Ranges': 'bytes', 'Content-Length': String(total), 'Cache-Control': 'no-store' });
         res.end(readFileSync(full));
         return;
       }
 
-      // API: upload real PNG/JPG/WebP/SVG/MP4/WebM/WAV media or voiceover files
+      // API: upload real PNG/JPG/WebP/SVG/MP4/MOV/WebM/WAV media or voiceover files
+      // Automatically transcodes H.264/HEVC .mp4/.mov into a tight-keyframe VP8 .webm proxy for open-source Chromium
       if (req.method === 'POST' && pathname === '/api/upload') {
         const rawName = String(url.searchParams.get('name') || 'upload.bin').replace(/[^a-zA-Z0-9._-]/g, '_');
         const ext = extname(rawName).toLowerCase();
-        const allowed = new Set(['.png', '.jpg', '.jpeg', '.webp', '.svg', '.mp4', '.webm', '.wav', '.mp3']);
+        const allowed = new Set(['.png', '.jpg', '.jpeg', '.webp', '.svg', '.mp4', '.mov', '.m4v', '.webm', '.wav', '.mp3']);
         if (!allowed.has(ext)) { sendJson(res, 400, { ok: false, error: `Unsupported file type: ${ext}` }); return; }
         const data = await readRawBody(req);
         mkdirSync(UPLOADS_DIR, { recursive: true });
         const safeName = `${Date.now()}-${rawName}`;
-        writeFileSync(resolve(UPLOADS_DIR, safeName), data);
-        sendJson(res, 200, { ok: true, name: safeName, url: `/uploads/${safeName}`, bytes: data.length, uploads: listUploads() });
+        const savedPath = resolve(UPLOADS_DIR, safeName);
+        writeFileSync(savedPath, data);
+        const proxied = ensureBrowserPlayableVideo(savedPath, { proxyDir: UPLOADS_DIR });
+        const finalUrl = proxied.transcoded && proxied.name ? `/uploads/${proxied.name}` : `/uploads/${safeName}`;
+        sendJson(res, 200, {
+          ok: true,
+          name: safeName,
+          url: finalUrl,
+          originalUrl: `/uploads/${safeName}`,
+          transcoded: Boolean(proxied.transcoded),
+          bytes: data.length,
+          uploads: listUploads(),
+        });
         return;
       }
 

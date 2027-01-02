@@ -1,5 +1,9 @@
 name: Distributed 1080p60 Render & 50-Block QA
 
+permissions:
+  contents: read
+  checks: write
+
 on:
   workflow_dispatch:
     inputs:
