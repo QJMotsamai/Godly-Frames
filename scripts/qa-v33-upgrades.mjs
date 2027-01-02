@@ -28,15 +28,15 @@ function runCmd(cmd, args, label) {
 }
 
 async function main() {
-  // 1. Generate a real 4-second synthetic MP4 with moving visuals (testsrc2) + real 440Hz stereo audio
-  const sampleMp4 = join(OUT_DIR, 'sample-broll.mp4');
+  // 1. Generate a real 4-second synthetic WebM (VP8 + Opus — universally decoded by open-source Chromium Headless Shell)
+  const sampleVideo = join(OUT_DIR, 'sample-broll.webm');
   runCmd('ffmpeg', [
     '-y', '-hide_banner', '-loglevel', 'error',
     '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30:duration=4',
-    '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100:duration=4',
-    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast', '-g', '15',
-    '-c:a', 'aac', '-b:a', '128k', '-shortest', sampleMp4,
-  ], 'generate synthetic MP4');
+    '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=4',
+    '-c:v', 'libvpx', '-b:v', '1M', '-g', '15',
+    '-c:a', 'libopus', '-b:a', '96k', '-shortest', sampleVideo,
+  ], 'generate synthetic WebM');
 
   // 2. Build hybrid v3.3 project using the new Swiss Editorial Paper (light) theme + real video + bespoke custom HTML/SVG scene
   const project = {
@@ -57,7 +57,7 @@ async function main() {
         transition: 'fade',
         props: {
           ...BLOCK_MAP['video-broll-stage'].defaultProps,
-          videoUrl: sampleMp4,
+          videoUrl: sampleVideo,
           layout: 'device-frame',
           trimStart: 0.4,
           videoVolume: 1.0,
@@ -90,16 +90,16 @@ async function main() {
   // 5. Verify real Chromium frame-exact `<video>` seekAsync() produces distinct decoded frames AND bespoke SVG animates
   const htmlProject = {
     ...project,
-    clips: project.clips.map(c => c.id === 'c-video' ? { ...c, props: { ...c.props, videoUrl: '/sample-broll.mp4' } } : c),
+    clips: project.clips.map(c => c.id === 'c-video' ? { ...c, props: { ...c.props, videoUrl: '/sample-broll.webm' } } : c),
   };
   const htmlPath = join(OUT_DIR, 'hybrid-v33.html');
   writeFileSync(htmlPath, compileCompositionHtml(htmlProject, { loadGoogleFonts: false }), 'utf8');
 
   const server = createServer((req, res) => {
     const rel = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
-    const file = rel === '/sample-broll.mp4' ? sampleMp4 : rel === '/hybrid-v33.html' ? htmlPath : null;
+    const file = rel === '/sample-broll.webm' ? sampleVideo : rel === '/hybrid-v33.html' ? htmlPath : null;
     if (!file || !existsSync(file)) { res.writeHead(404).end(); return; }
-    const ct = extname(file) === '.mp4' ? 'video/mp4' : 'text/html; charset=utf-8';
+    const ct = extname(file) === '.webm' ? 'video/webm' : 'text/html; charset=utf-8';
     const total = statSync(file).size;
     const range = req.headers.range;
     if (range) {
@@ -204,6 +204,7 @@ async function main() {
 }
 
 main().catch(err => {
+  console.log(`::error::qa-v33-upgrades failed: ${err.message}`);
   console.error('qa-v33-upgrades failed:', err.stack || err.message);
   process.exitCode = 1;
 });

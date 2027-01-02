@@ -48,11 +48,13 @@ jobs:
             node_modules
             ~/.cache/ms-playwright
           key: godly-pw-v1-${{ runner.os }}-node22
-      - name: Install Playwright Chromium (cache miss only)
-        if: steps.pw-cache.outputs.cache-hit != 'true'
+      - name: Install FFmpeg & Playwright Chromium (cache miss only)
         run: |
-          npm install --no-save playwright
-          npx playwright install chromium
+          command -v ffmpeg >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" != "true" ]; then
+            npm install --no-save playwright
+            npx playwright install chromium
+          fi
       - name: Stress-test all 52 blocks for zero JS errors & zero overflow
         run: node scripts/qa-50-blocks.mjs
       - name: E2E verify frame-exact <video> B-roll, video audio ducking, bespoke custom-html-scene & godly inspect
