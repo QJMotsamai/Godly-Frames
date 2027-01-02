@@ -1,0 +1,162 @@
+name: Distributed 1080p60 Render & 50-Block QA
+
+permissions:
+  contents: read
+  checks: write
+
+on:
+  workflow_dispatch:
+    inputs:
+      preset:
+        description: 'Preset ID to render across 4 parallel runners'
+        required: false
+        default: 'saas-launch-1080p'
+      fps:
+        description: 'Target frame rate (24, 30, or 60)'
+        required: false
+        default: '60'
+  pull_request:
+    paths:
+      - 'src/studio/**'
+      - 'src/blocks/**'
+      - 'src/render/pipeline.js'
+      - 'scripts/fast-pipeline.mjs'
+      - 'scripts/qa-50-blocks.mjs'
+      - 'Dockerfile'
+
+jobs:
+  unit-tests:
+    name: Determinism & Studio Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+
+  qa-50-blocks:
+    name: Audit All 50 Blocks (16:9 + 9:16 Hostile-Copy Overflow QA)
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore cached Playwright & Chromium
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            ~/.cache/ms-playwright
+          key: godly-pw-v1-${{ runner.os }}-node22
+      - name: Install FFmpeg & Playwright Chromium (cache miss only)
+        run: |
+          command -v ffmpeg >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" != "true" ]; then
+            npm install --no-save playwright
+            npx playwright install chromium
+          fi
+      - name: Stress-test all 52 blocks for zero JS errors & zero overflow
+        run: node scripts/qa-50-blocks.mjs
+      - name: E2E verify frame-exact <video> B-roll, video audio ducking, bespoke custom-html-scene & godly inspect
+        run: node scripts/qa-v33-upgrades.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-50-blocks-report
+          path: |
+            out/qa-50-blocks
+            out/qa-v33
+
+  render-shard:
+    name: Render Shard ${{ matrix.shard }}/4 (1080p60 Fast Pipe)
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore cached Playwright & Chromium
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            ~/.cache/ms-playwright
+          key: godly-pw-v1-${{ runner.os }}-node22
+      - name: Ensure FFmpeg & Playwright Chromium
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          if [ ! -d node_modules/playwright ]; then
+            npm install --no-save playwright
+          fi
+          if [ ! -d ~/.cache/ms-playwright ]; then
+            npx playwright install chromium
+          fi
+      - name: Render shard ${{ matrix.shard }}/4 (direct CDP JPEG-to-FFmpeg pipe)
+        env:
+          PRESET: ${{ inputs.preset || 'saas-launch-1080p' }}
+          FPS: ${{ inputs.fps || '60' }}
+        run: |
+          node src/cli/godly.mjs build "$PRESET" \
+            --width 1920 --height 1080 --fps "$FPS" --scale 1 --workers 2 \
+            --shard "${{ matrix.shard }}/4" \
+            --out "out/shard-${{ matrix.shard }}.mp4"
+          ls -lh out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.shard }}
+          path: |
+            out/shard-${{ matrix.shard }}.mp4
+            out/shard-${{ matrix.shard }}.wav
+            out/shard-${{ matrix.shard }}.html
+
+  concat-and-verify:
+    name: Stitch Shards (`godly concat`) & Visual Contact Sheet
+    needs: render-shard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Ensure FFmpeg
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          path: out/shards
+          merge-multiple: true
+      - name: Losslessly stitch 4 shards + mux AAC soundtrack
+        run: |
+          node src/cli/godly.mjs concat \
+            out/shards/shard-1.mp4 \
+            out/shards/shard-2.mp4 \
+            out/shards/shard-3.mp4 \
+            out/shards/shard-4.mp4 \
+            --audio out/shards/shard-1.wav \
+            --out out/godly-final-1080p60.mp4
+      - name: Verify H.264 + AAC 1080p60 stream & generate 6-frame visual QA contact sheet
+        run: |
+          ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,codec_type \
+            -of json out/godly-final-1080p60.mp4
+          ffmpeg -y -hide_banner -loglevel error -i out/godly-final-1080p60.mp4 \
+            -vf "fps=6/16.6,scale=640:360,tile=3x2" -frames:v 1 out/godly-contact-sheet.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godly-final-1080p60-mp4
+          path: |
+            out/godly-final-1080p60.mp4
+            out/godly-contact-sheet.png

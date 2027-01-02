@@ -1,0 +1,1019 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Godly Frames Studio v3 — Local-First 1080p60 Video Engine</title>
+<style>
+  :root {
+    --bg: #070911;
+    --panel: #0d111d;
+    --panel-2: #121828;
+    --border: rgba(148, 163, 184, 0.16);
+    --border-hi: rgba(56, 232, 255, 0.45);
+    --text: #f1f5f9;
+    --muted: #8b9bb4;
+    --cyan: #38e8ff;
+    --violet: #8b5cf6;
+    --amber: #fbbf24;
+    --green: #34d399;
+    --rose: #fb7185;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
+    font: 500 13px/1.4 Inter, system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, select, input, textarea {
+    font: inherit; color: inherit; background: var(--panel-2);
+    border: 1px solid var(--border); border-radius: 7px; outline: none;
+  }
+  button { cursor: pointer; transition: 120ms ease; }
+  button:hover { border-color: var(--border-hi); background: #182138; }
+  .btn-primary {
+    background: linear-gradient(120deg, #0ea5e9, #7c3aed);
+    border-color: transparent; color: #fff; font-weight: 700;
+  }
+  .btn-primary:hover { filter: brightness(1.1); border-color: transparent; }
+  .app {
+    display: grid;
+    grid-template-rows: 52px 1fr 216px;
+    height: 100vh; width: 100vw;
+  }
+  /* TOP BAR */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: -0.02em; font-size: 14px; }
+  .brand-badge {
+    padding: 2px 7px; border-radius: 99px; font-size: 10px; font-weight: 700; letter-spacing: 0.08em;
+    background: rgba(56, 232, 255, 0.14); color: var(--cyan); border: 1px solid rgba(56, 232, 255, 0.35);
+  }
+  .top-controls { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; overflow-x: auto; }
+  .top-controls select, .top-controls button { padding: 6px 10px; font-size: 12px; white-space: nowrap; }
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 99px;
+    background: rgba(52, 211, 153, 0.1); border: 1px solid rgba(52, 211, 153, 0.3);
+    color: var(--green); font-size: 11px; font-weight: 700; white-space: nowrap;
+  }
+  .status-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+  /* WORKSPACE MIDDLE */
+  .workspace {
+    display: grid; grid-template-columns: 290px 1fr 310px;
+    min-height: 0; overflow: hidden;
+  }
+  .sidebar, .inspector {
+    background: var(--panel); display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  }
+  .sidebar { border-right: 1px solid var(--border); }
+  .inspector { border-left: 1px solid var(--border); }
+  .tabs {
+    display: flex; border-bottom: 1px solid var(--border); padding: 6px 8px; gap: 4px;
+  }
+  .tab {
+    flex: 1; padding: 6px 8px; font-size: 11.5px; font-weight: 700; text-align: center;
+    background: transparent; border: 1px solid transparent; color: var(--muted); border-radius: 6px;
+  }
+  .tab.active { background: var(--panel-2); color: var(--cyan); border-color: var(--border-hi); }
+  .scroll { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .search { width: 100%; padding: 7px 10px; font-size: 12px; }
+  .block-item {
+    padding: 10px; border-radius: 9px; background: var(--panel-2); border: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 4px; transition: 120ms ease;
+  }
+  .block-item:hover { border-color: var(--border-hi); transform: translateY(-1px); }
+  .block-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .block-name { font-weight: 700; font-size: 12.5px; }
+  .block-cat {
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em;
+    padding: 2px 6px; border-radius: 4px; background: rgba(139, 92, 246, 0.16); color: #c4b5fd;
+  }
+  .block-desc { font-size: 11px; color: var(--muted); line-height: 1.35; }
+  .block-add {
+    margin-top: 4px; align-self: flex-start; padding: 4px 8px; font-size: 11px; font-weight: 700;
+    color: var(--cyan); background: rgba(56, 232, 255, 0.08); border-color: rgba(56, 232, 255, 0.28);
+  }
+  /* STAGE CENTER */
+  .stage-area {
+    background: radial-gradient(circle at 50% 45%, #11182c 0%, #05070e 72%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 16px; position: relative; min-width: 0; min-height: 0; overflow: hidden;
+  }
+  .stage-frame-wrap {
+    position: relative; max-width: 100%; max-height: 100%;
+    border-radius: 12px; overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.14);
+    box-shadow: 0 28px 90px rgba(0, 0, 0, 0.72);
+    background: #02040a;
+  }
+  .stage-frame-wrap iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .stage-meta {
+    position: absolute; top: 10px; left: 12px; right: 12px;
+    display: flex; justify-content: space-between; align-items: center; pointer-events: none;
+    font-size: 11px; color: var(--muted);
+  }
+  .stage-chip {
+    background: rgba(7, 9, 17, 0.8); border: 1px solid var(--border); padding: 4px 9px;
+    border-radius: 99px; backdrop-filter: blur(8px); font-family: ui-monospace, monospace;
+  }
+  /* INSPECTOR */
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .field input, .field textarea, .field select { padding: 7px 9px; font-size: 12px; width: 100%; }
+  .field textarea { min-height: 68px; resize: vertical; font-family: ui-monospace, monospace; font-size: 11.5px; }
+  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .swatch-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .swatch {
+    padding: 9px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-2);
+    display: flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 700;
+  }
+  .swatch.active { border-color: var(--cyan); }
+  .swatch-dots { display: flex; gap: 3px; }
+  .swatch-dots span { width: 10px; height: 10px; border-radius: 50%; display: block; }
+  /* TIMELINE BOTTOM */
+  .timeline {
+    background: var(--panel); border-top: 1px solid var(--border);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .transport {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 8px 14px; border-bottom: 1px solid var(--border);
+  }
+  .transport-left, .transport-right { display: flex; align-items: center; gap: 6px; }
+  .transport button { padding: 5px 10px; font-size: 12px; font-weight: 700; }
+  .timecode {
+    font-family: ui-monospace, SFMono-Regular, monospace; font-size: 13px; font-weight: 700;
+    color: var(--cyan); background: var(--panel-2); padding: 5px 11px; border-radius: 6px;
+    border: 1px solid var(--border);
+  }
+  .tracks-wrap {
+    flex: 1; position: relative; padding: 10px 14px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .scrubber-bar {
+    position: relative; height: 18px; background: var(--panel-2); border-radius: 6px;
+    border: 1px solid var(--border); cursor: ew-resize; overflow: hidden;
+  }
+  .scrubber-fill { height: 100%; background: linear-gradient(90deg, rgba(56,232,255,0.28), rgba(139,92,246,0.34)); pointer-events: none; }
+  .playhead-line {
+    position: absolute; top: 0; bottom: 0; width: 2px; background: var(--cyan);
+    box-shadow: 0 0 10px var(--cyan); pointer-events: none; z-index: 10;
+  }
+  .track-row { display: grid; grid-template-columns: 74px 1fr; align-items: center; gap: 10px; }
+  .track-label { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .track-lane {
+    position: relative; height: 34px; background: var(--panel-2); border-radius: 7px;
+    border: 1px solid var(--border); display: flex; overflow: hidden;
+  }
+  .clip-block {
+    position: relative; height: 100%; padding: 0 12px 0 8px; display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; font-weight: 700; border-right: 1px solid rgba(5,8,18,0.8);
+    background: linear-gradient(135deg, rgba(14,165,233,0.28), rgba(124,58,237,0.32));
+    cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; user-select: none;
+  }
+  .clip-block.selected {
+    background: linear-gradient(135deg, rgba(56,232,255,0.45), rgba(139,92,246,0.55));
+    box-shadow: inset 0 0 0 1.5px var(--cyan);
+  }
+  .clip-trim-handle {
+    position: absolute; right: 0; top: 0; bottom: 0; width: 7px; cursor: ew-resize;
+    background: rgba(56,232,255,0.25); transition: background 0.12s;
+  }
+  .clip-trim-handle:hover { background: var(--cyan); }
+  .ov-block {
+    position: absolute; top: 4px; bottom: 4px; border-radius: 5px;
+    background: rgba(244, 63, 94, 0.28); border: 1px solid rgba(244, 63, 94, 0.65);
+    padding: 0 6px; font-size: 10px; font-weight: 700; color: #fecdd3;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    display: flex; align-items: center; cursor: pointer;
+  }
+  .ov-block.selected { box-shadow: 0 0 0 1.5px #fb7185; background: rgba(244, 63, 94, 0.5); }
+  .cap-cue {
+    position: absolute; top: 5px; bottom: 5px; border-radius: 5px;
+    background: rgba(251, 191, 36, 0.25); border: 1px solid rgba(251, 191, 36, 0.5);
+    padding: 0 6px; font-size: 10px; color: #fde68a; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    display: flex; align-items: center;
+  }
+  .audio-bar {
+    height: 100%; width: 100%; display: flex; align-items: center; padding: 0 10px; gap: 3px;
+    background: linear-gradient(90deg, rgba(52,211,153,0.12), rgba(56,232,255,0.12));
+  }
+  .audio-bar span { flex: 1; background: rgba(52,211,153,0.65); border-radius: 2px; }
+  .toast {
+    position: fixed; right: 16px; bottom: 230px; max-width: 420px; z-index: 90;
+    background: #10172b; border: 1px solid var(--border-hi); color: var(--text);
+    padding: 10px 14px; border-radius: 10px; font-size: 12px; box-shadow: 0 18px 50px rgba(0,0,0,0.65);
+    display: none;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect width="24" height="24" rx="6" fill="url(#g)"/><path d="M9 7.5L17 12L9 16.5V7.5Z" fill="#fff"/><defs><linearGradient id="g" x1="0" y1="0" x2="24" y2="24"><stop stop-color="#38e8ff"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs></svg>
+      GODLY FRAMES STUDIO
+      <span class="brand-badge">V3 · LOCAL-FIRST · FREE</span>
+    </div>
+    <div class="top-controls">
+      <select id="preset-select" title="Load Commercial Preset"></select>
+      <select id="aspect-select" title="Resolution & Aspect Ratio">
+        <option value="1920x1080">16:9 · 1080p HD</option>
+        <option value="1080x1920">9:16 · Reels / TikTok</option>
+        <option value="1080x1080">1:1 · Square Social</option>
+        <option value="3840x2160">16:9 · 4K UHD</option>
+      </select>
+      <select id="fps-select" title="Frame Rate">
+        <option value="60">60 FPS</option>
+        <option value="30">30 FPS</option>
+        <option value="24">24 FPS</option>
+      </select>
+      <span id="pipeline-pill" class="status-pill"><span class="dot"></span><span id="pipeline-text">Checking...</span></span>
+      <button id="btn-export-html" title="Download standalone seek-deterministic HTML5 composition">Export HTML</button>
+      <button id="btn-render" class="btn-primary">Render 1080p60</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- LEFT SIDEBAR: BLOCK CATALOG / MEDIA & V2 / CAPTIONS / THEME -->
+    <aside class="sidebar">
+      <div class="tabs">
+        <button class="tab active" data-left="blocks" id="tab-blocks-btn">Blocks (50)</button>
+        <button class="tab" data-left="media">Media / V2</button>
+        <button class="tab" data-left="captions">Captions</button>
+        <button class="tab" data-left="theme">Theme</button>
+      </div>
+      <div id="left-blocks" class="scroll">
+        <input id="block-search" class="search" placeholder="Search 50 HTML / WebGL / 3D / GSAP blocks...">
+        <select id="block-cat-filter" style="padding:6px 8px;font-size:11.5px">
+          <option value="">All Categories (50 blocks)</option>
+        </select>
+        <div id="block-list" style="display:flex;flex-direction:column;gap:8px"></div>
+      </div>
+      <div id="left-media" class="scroll" style="display:none">
+        <div class="field">
+          <label>Upload Real Image / Video / Voiceover WAV</label>
+          <input id="media-upload-input" type="file" accept=".png,.jpg,.jpeg,.webp,.svg,.mp4,.webm,.wav,.mp3">
+          <button id="btn-upload-media" class="btn-primary" style="padding:7px;margin-top:4px">Upload File to Project</button>
+        </div>
+        <div class="field">
+          <label>Add V2 Overlay / PiP / B-Roll at Playhead</label>
+          <div class="row-2">
+            <select id="ov-kind">
+              <option value="badge">LIVE Pill Badge</option>
+              <option value="image">Image / Logo PiP</option>
+              <option value="video">Video B-Roll PiP</option>
+            </select>
+            <input id="ov-dur" type="number" step="0.5" min="0.5" value="4" title="Duration (s)">
+          </div>
+          <input id="ov-src" placeholder="Text (for badge) or /uploads/... or /assets/godly-frames-hero.webp" value="GODLY v3.1 · 60 FPS">
+          <button id="btn-add-overlay" style="padding:7px;margin-top:4px">+ Add V2 Overlay at Playhead</button>
+        </div>
+        <div class="field">
+          <label>A2 Voiceover WAV (Auto-Ducks A1 Music)</label>
+          <select id="voiceover-select"><option value="">None (Music Only)</option></select>
+        </div>
+        <div class="field">
+          <label>Uploaded Assets</label>
+          <div id="upload-list" style="display:flex;flex-direction:column;gap:6px;font-size:11px;color:var(--muted)"></div>
+        </div>
+      </div>
+      <div id="left-captions" class="scroll" style="display:none">
+        <div class="field">
+          <label><input id="cap-enabled" type="checkbox" style="width:auto;margin-right:6px">Enable Word-Level Captions</label>
+        </div>
+        <div class="field">
+          <label>Caption Style</label>
+          <select id="cap-style"></select>
+        </div>
+        <div class="field">
+          <label>SRT / WebVTT / Whisper JSON</label>
+          <textarea id="cap-srt" style="min-height:240px"></textarea>
+        </div>
+        <button id="btn-apply-caps" class="btn-primary" style="padding:8px">Apply Captions to Timeline</button>
+      </div>
+      <div id="left-theme" class="scroll" style="display:none">
+        <div class="field"><label>Brand Palette Presets</label><div id="theme-swatches" class="swatch-grid"></div></div>
+        <div class="field">
+          <label>Google Font Pairing</label>
+          <select id="font-pair-select"></select>
+        </div>
+        <div class="field">
+          <label>Studio Soundtrack (A1 Music Bed)</label>
+          <select id="soundtrack-select">
+            <option value="launch">Launch (Commercial Synth)</option>
+            <option value="cyber">Cyber (Punchy Electronic)</option>
+            <option value="agency">Agency (Modern Groove)</option>
+            <option value="playful">Playful (Creator Sting)</option>
+            <option value="none">Muted / Custom Audio</option>
+          </select>
+        </div>
+        <div class="row-2">
+          <div class="field"><label>Primary</label><input id="col-primary" type="color"></div>
+          <div class="field"><label>Accent</label><input id="col-accent" type="color"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- CENTER STAGE -->
+    <section class="stage-area" id="stage-area">
+      <div class="stage-meta">
+        <span class="stage-chip" id="stage-dim">1920×1080 · 60 FPS</span>
+        <span class="stage-chip" id="stage-clip-label">Clip 1</span>
+      </div>
+      <div class="stage-frame-wrap" id="stage-wrap">
+        <iframe id="preview-frame" src="/preview" title="Godly Frames Live Composition Stage"></iframe>
+      </div>
+    </section>
+
+    <!-- RIGHT INSPECTOR -->
+    <aside class="inspector">
+      <div class="tabs">
+        <button class="tab active" data-right="props">Clip Inspector</button>
+        <button class="tab" data-right="json">Project JSON</button>
+      </div>
+      <div id="right-props" class="scroll"></div>
+      <div id="right-json" class="scroll" style="display:none">
+        <div class="field">
+          <label>Deterministic Composition Document</label>
+          <textarea id="json-viewer" style="min-height:360px" readonly></textarea>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- BOTTOM MULTI-TRACK TIMELINE -->
+  <footer class="timeline">
+    <div class="transport">
+      <div class="transport-left">
+        <button id="btn-play" class="btn-primary">▶ Play</button>
+        <button id="btn-prev" title="Previous Frame">-1f</button>
+        <button id="btn-next" title="Next Frame">+1f</button>
+        <button id="btn-start" title="Jump to Start">⏮ 0:00</button>
+        <button id="btn-split" title="Split Clip at Playhead (S)">✂ Split</button>
+        <button id="btn-dup" title="Duplicate Selected Clip (Ctrl+D)">⧉ Dup</button>
+        <button id="btn-undo" title="Undo (Ctrl+Z)">↶ Undo</button>
+        <button id="btn-redo" title="Redo (Ctrl+Shift+Z)">↷ Redo</button>
+        <span id="timecode" class="timecode">00:00:00 / 00:00:00</span>
+      </div>
+      <div class="transport-right">
+        <label style="font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:6px;cursor:pointer">
+          <input id="audio-toggle" type="checkbox" checked style="width:auto"> Synced Studio Audio
+        </label>
+      </div>
+    </div>
+    <div class="tracks-wrap">
+      <div class="scrubber-bar" id="scrubber">
+        <div class="scrubber-fill" id="scrubber-fill"></div>
+        <div class="playhead-line" id="playhead"></div>
+      </div>
+      <div class="track-row">
+        <div class="track-label">V2 Overlay</div>
+        <div class="track-lane" id="track-overlays"></div>
+      </div>
+      <div class="track-row">
+        <div class="track-label">V1 Main</div>
+        <div class="track-lane" id="track-video"></div>
+      </div>
+      <div class="track-row">
+        <div class="track-label">Captions</div>
+        <div class="track-lane" id="track-captions"></div>
+      </div>
+      <div class="track-row">
+        <div class="track-label">Audio</div>
+        <div class="track-lane"><div class="audio-bar" id="track-audio"></div></div>
+      </div>
+    </div>
+  </footer>
+</div>
+<audio id="studio-audio" preload="auto"></audio>
+<div id="toast" class="toast"></div>
+
+<script>
+(function () {
+  let state = null;
+  let selectedClipIdx = 0;
+  let selectedOverlayIdx = -1;
+  let currentTime = 0;
+  let playing = false;
+  let rafId = null;
+  let lastWall = 0;
+  let undoStack = [];
+  let redoStack = [];
+  let waveformPeaks = null;
+  let waveformHasVoice = false;
+
+  const $ = id => document.getElementById(id);
+  const frame = $('preview-frame');
+  const audioEl = $('studio-audio');
+
+  function toast(msg, ms = 4200) {
+    const el = $('toast');
+    el.textContent = msg; el.style.display = 'block';
+    clearTimeout(el._t); el._t = setTimeout(() => { el.style.display = 'none'; }, ms);
+  }
+
+  function formatTC(sec, fps) {
+    const s = Math.max(0, sec);
+    const m = Math.floor(s / 60);
+    const rem = Math.floor(s % 60);
+    const f = Math.floor((s - Math.floor(s)) * fps);
+    return String(m).padStart(2,'0') + ':' + String(rem).padStart(2,'0') + ':' + String(f).padStart(2,'0');
+  }
+
+  function resizeStageBox() {
+    if (!state) return;
+    const area = $('stage-area').getBoundingClientRect();
+    const padW = area.width - 36, padH = area.height - 52;
+    const w = state.project.width || 1920, h = state.project.height || 1080;
+    const scale = Math.min(padW / w, padH / h);
+    const wrap = $('stage-wrap');
+    wrap.style.width = Math.max(180, Math.floor(w * scale)) + 'px';
+    wrap.style.height = Math.max(120, Math.floor(h * scale)) + 'px';
+  }
+  window.addEventListener('resize', resizeStageBox);
+
+  function seekTo(t) {
+    if (!state) return;
+    const dur = state.timeline.totalDuration || 1;
+    currentTime = Math.max(0, Math.min(dur, t));
+    const pct = (currentTime / dur) * 100;
+    $('scrubber-fill').style.width = pct.toFixed(3) + '%';
+    $('playhead').style.left = pct.toFixed(3) + '%';
+    $('timecode').textContent = formatTC(currentTime, state.project.fps || 60) + ' / ' + formatTC(dur, state.project.fps || 60);
+    const activeClip = state.timeline.clips.find(c => currentTime >= c.start && currentTime < c.end) || state.timeline.clips[state.timeline.clips.length - 1];
+    if (activeClip) $('stage-clip-label').textContent = activeClip.name + ' (' + activeClip.blockId + ')';
+    try { frame.contentWindow.postMessage({ type: 'seek', time: currentTime }, '*'); } catch {}
+  }
+
+  function stopPlayback() {
+    playing = false;
+    $('btn-play').textContent = '▶ Play';
+    cancelAnimationFrame(rafId);
+    try { audioEl.pause(); } catch {}
+  }
+
+  function tick(now) {
+    if (!playing) return;
+    const dt = Math.min(0.1, (now - lastWall) / 1000);
+    lastWall = now;
+    const dur = state.timeline.totalDuration || 1;
+    let next = currentTime + dt;
+    if (next >= dur) {
+      next = 0;
+      if ($('audio-toggle').checked && state.project.soundtrack !== 'none') {
+        audioEl.currentTime = 0; audioEl.play().catch(() => {});
+      }
+    }
+    seekTo(next);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function togglePlay() {
+    if (!state) return;
+    if (playing) { stopPlayback(); return; }
+    playing = true;
+    $('btn-play').textContent = '⏸ Pause';
+    lastWall = performance.now();
+    if ($('audio-toggle').checked && state.project.soundtrack !== 'none') {
+      audioEl.currentTime = currentTime;
+      audioEl.play().catch(() => {});
+    }
+    rafId = requestAnimationFrame(tick);
+  }
+
+  async function refreshWaveform() {
+    try {
+      const wf = await (await fetch('/api/waveform?v=' + Date.now())).json();
+      if (wf && Array.isArray(wf.peaks)) {
+        waveformPeaks = wf.peaks;
+        waveformHasVoice = Boolean(wf.hasVoice);
+        renderWaveformBars();
+      }
+    } catch {}
+  }
+
+  function renderWaveformBars() {
+    const aLane = $('track-audio');
+    if (!aLane) return;
+    const peaks = waveformPeaks || Array.from({ length: 96 }, () => 0.12);
+    const barCol = waveformHasVoice ? 'rgba(56,232,255,0.82)' : 'rgba(52,211,153,0.72)';
+    aLane.innerHTML = peaks.map(p =>
+      '<span style="height:' + Math.max(8, Math.round(p * 94)) + '%;background:' + barCol + '"></span>'
+    ).join('');
+  }
+
+  function updateHistoryButtons() {
+    if ($('btn-undo')) $('btn-undo').disabled = undoStack.length === 0;
+    if ($('btn-redo')) $('btn-redo').disabled = redoStack.length === 0;
+  }
+
+  async function saveProject(payload, reloadAudio = false, recordUndo = true) {
+    if (recordUndo && state && state.project) {
+      undoStack.push(structuredClone(state.project));
+      if (undoStack.length > 40) undoStack.shift();
+      redoStack = [];
+    }
+    const res = await fetch('/api/project', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    state = await res.json();
+    updateHistoryButtons();
+    renderAll(reloadAudio);
+    frame.src = '/preview?v=' + Date.now();
+    frame.onload = () => seekTo(currentTime);
+    if (reloadAudio) refreshWaveform();
+  }
+
+  function undoProject() {
+    if (!undoStack.length || !state) return;
+    redoStack.push(structuredClone(state.project));
+    const prev = undoStack.pop();
+    saveProject({ project: prev }, true, false);
+    toast('Undo (' + undoStack.length + ' left)');
+  }
+
+  function redoProject() {
+    if (!redoStack.length || !state) return;
+    undoStack.push(structuredClone(state.project));
+    const next = redoStack.pop();
+    saveProject({ project: next }, true, false);
+    toast('Redo (' + redoStack.length + ' left)');
+  }
+
+  function splitClipAtPlayhead() {
+    if (!state) return;
+    const idx = state.timeline.clips.findIndex(c => currentTime > c.start + 0.3 && currentTime < c.end - 0.3);
+    if (idx < 0) { toast('Move playhead inside a clip (>0.3s from edges) to split'); return; }
+    const timed = state.timeline.clips[idx];
+    const leftDur = Number((currentTime - timed.start).toFixed(2));
+    const rightDur = Number((timed.end - currentTime).toFixed(2));
+    const proj = structuredClone(state.project);
+    const orig = proj.clips[idx];
+    const copy = structuredClone(orig);
+    orig.duration = leftDur;
+    copy.id = 'c-' + Date.now();
+    copy.duration = rightDur;
+    copy.transition = 'cut';
+    proj.clips.splice(idx + 1, 0, copy);
+    selectedClipIdx = idx + 1;
+    selectedOverlayIdx = -1;
+    saveProject({ project: proj }, true);
+    toast('Split clip #' + (idx + 1) + ' at ' + currentTime.toFixed(2) + 's');
+  }
+
+  function duplicateSelectedClip() {
+    if (!state || !state.project.clips.length) return;
+    const proj = structuredClone(state.project);
+    const copy = structuredClone(proj.clips[selectedClipIdx]);
+    copy.id = 'c-' + Date.now();
+    proj.clips.splice(selectedClipIdx + 1, 0, copy);
+    selectedClipIdx = selectedClipIdx + 1;
+    selectedOverlayIdx = -1;
+    saveProject({ project: proj }, true);
+    toast('Duplicated clip #' + selectedClipIdx);
+  }
+
+  function renderBlocksList() {
+    const q = $('block-search').value.trim().toLowerCase();
+    const cat = $('block-cat-filter').value;
+    const list = $('block-list');
+    list.innerHTML = '';
+    const filtered = state.blocks.filter(b =>
+      (!cat || b.category === cat) &&
+      (!q || b.name.toLowerCase().includes(q) || b.category.toLowerCase().includes(q) || b.description.toLowerCase().includes(q))
+    );
+    $('tab-blocks-btn').textContent = 'Blocks (' + state.blocks.length + ')';
+    for (const b of filtered) {
+      const card = document.createElement('div');
+      card.className = 'block-item';
+      card.innerHTML =
+        '<div class="block-head"><span class="block-name">' + b.name + '</span><span class="block-cat">' + b.category + '</span></div>' +
+        '<div class="block-desc">' + b.description + '</div>' +
+        '<button class="block-add">+ Add to Timeline (' + b.defaultDuration + 's)</button>';
+      card.querySelector('button').onclick = () => {
+        const proj = structuredClone(state.project);
+        proj.clips.push({ id: 'c-' + Date.now(), blockId: b.id, duration: b.defaultDuration, transition: 'fade', props: structuredClone(b.defaultProps) });
+        selectedClipIdx = proj.clips.length - 1;
+        saveProject({ project: proj }, true);
+        toast('Added "' + b.name + '" to timeline');
+      };
+      list.appendChild(card);
+    }
+  }
+
+  function renderInspector() {
+    const box = $('right-props');
+    const overlays = state.project.overlays || [];
+    if (selectedOverlayIdx >= 0 && selectedOverlayIdx < overlays.length) {
+      const ov = overlays[selectedOverlayIdx];
+      box.innerHTML = '';
+      const head = document.createElement('div');
+      head.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:6px;padding-bottom:8px;border-bottom:1px solid var(--border)';
+      head.innerHTML = '<div><div style="font-weight:800;color:#fda4af">V2 Overlay · ' + (ov.type || ov.kind || 'image') + '</div><div style="font-size:11px;color:var(--muted)">Overlay #' + (selectedOverlayIdx + 1) + '</div></div>' +
+        '<button id="del-ov" style="color:var(--rose)" title="Delete V2 Overlay">✕ Delete</button>';
+      box.appendChild(head);
+      head.querySelector('#del-ov').onclick = () => {
+        const proj = structuredClone(state.project);
+        proj.overlays.splice(selectedOverlayIdx, 1);
+        selectedOverlayIdx = -1;
+        saveProject({ project: proj });
+        toast('Removed V2 overlay');
+      };
+
+      const posRow = document.createElement('div');
+      posRow.className = 'row-2';
+      posRow.innerHTML =
+        '<div class="field"><label>Start (s)</label><input id="ov-st" type="number" step="0.2" min="0" value="' + (ov.start || 0) + '"></div>' +
+        '<div class="field"><label>Duration (s)</label><input id="ov-du" type="number" step="0.2" min="0.25" value="' + (ov.duration || 3) + '"></div>';
+      box.appendChild(posRow);
+
+      const layoutRow = document.createElement('div');
+      layoutRow.className = 'row-2';
+      const curPos = ov.position || 'pip-br';
+      layoutRow.innerHTML =
+        '<div class="field"><label>Position</label><select id="ov-pos">' +
+          ['pip-br','pip-tr','pip-bl','pip-tl','full-blend'].map(p => '<option value="' + p + '" ' + (curPos === p ? 'selected' : '') + '>' + p + '</option>').join('') +
+        '</select></div>' +
+        '<div class="field"><label>Opacity</label><input id="ov-op" type="number" step="0.05" min="0.1" max="1" value="' + (ov.opacity ?? 0.96) + '"></div>';
+      box.appendChild(layoutRow);
+
+      const txtField = document.createElement('div');
+      txtField.className = 'field';
+      const isBadge = (ov.type || ov.kind) === 'badge';
+      txtField.innerHTML = '<label>' + (isBadge ? 'Badge Label' : 'Media URL') + '</label><input id="ov-val" value="' + String(isBadge ? (ov.label || ov.text || '') : (ov.url || ov.src || '')).replace(/"/g, '&quot;') + '">';
+      box.appendChild(txtField);
+
+      const commitOv = () => {
+        const proj = structuredClone(state.project);
+        const target = proj.overlays[selectedOverlayIdx];
+        target.start = Math.max(0, Number(posRow.querySelector('#ov-st').value) || 0);
+        target.duration = Math.max(0.25, Number(posRow.querySelector('#ov-du').value) || 3);
+        target.position = layoutRow.querySelector('#ov-pos').value;
+        target.opacity = Math.max(0.1, Math.min(1, Number(layoutRow.querySelector('#ov-op').value) || 0.96));
+        if (isBadge) { target.label = txtField.querySelector('#ov-val').value; target.text = target.label; }
+        else { target.url = txtField.querySelector('#ov-val').value; target.src = target.url; }
+        saveProject({ project: proj });
+      };
+      [posRow.querySelector('#ov-st'), posRow.querySelector('#ov-du'), layoutRow.querySelector('#ov-pos'), layoutRow.querySelector('#ov-op'), txtField.querySelector('#ov-val')].forEach(c => { c.onchange = commitOv; });
+      return;
+    }
+
+    const clips = state.project.clips || [];
+    if (!clips.length) { box.innerHTML = '<div style="color:var(--muted)">Add a block from the left catalog.</div>'; return; }
+    selectedClipIdx = Math.max(0, Math.min(clips.length - 1, selectedClipIdx));
+    const clip = clips[selectedClipIdx];
+    const def = state.blocks.find(b => b.id === clip.blockId);
+    box.innerHTML = '';
+
+    const head = document.createElement('div');
+    head.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:6px;padding-bottom:8px;border-bottom:1px solid var(--border)';
+    head.innerHTML = '<div><div style="font-weight:800">' + (def ? def.name : clip.blockId) + '</div><div style="font-size:11px;color:var(--muted)">Clip #' + (selectedClipIdx + 1) + '</div></div>' +
+      '<div style="display:flex;gap:4px">' +
+        '<button id="mv-l" title="Move Earlier">◀</button><button id="mv-r" title="Move Later">▶</button><button id="del-c" style="color:var(--rose)" title="Delete Clip">✕</button>' +
+      '</div>';
+    box.appendChild(head);
+
+    head.querySelector('#mv-l').onclick = () => {
+      if (selectedClipIdx <= 0) return;
+      const proj = structuredClone(state.project);
+      [proj.clips[selectedClipIdx - 1], proj.clips[selectedClipIdx]] = [proj.clips[selectedClipIdx], proj.clips[selectedClipIdx - 1]];
+      selectedClipIdx--; saveProject({ project: proj }, true);
+    };
+    head.querySelector('#mv-r').onclick = () => {
+      if (selectedClipIdx >= clips.length - 1) return;
+      const proj = structuredClone(state.project);
+      [proj.clips[selectedClipIdx + 1], proj.clips[selectedClipIdx]] = [proj.clips[selectedClipIdx], proj.clips[selectedClipIdx + 1]];
+      selectedClipIdx++; saveProject({ project: proj }, true);
+    };
+    head.querySelector('#del-c').onclick = () => {
+      if (clips.length <= 1) { toast('Timeline needs at least one clip'); return; }
+      const proj = structuredClone(state.project);
+      proj.clips.splice(selectedClipIdx, 1);
+      selectedClipIdx = Math.max(0, selectedClipIdx - 1);
+      saveProject({ project: proj }, true);
+    };
+
+    // Duration + transition controls
+    const metaRow = document.createElement('div');
+    metaRow.className = 'row-2';
+    metaRow.innerHTML =
+      '<div class="field"><label>Duration (s)</label><input id="inp-dur" type="number" step="0.2" min="0.6" value="' + (clip.duration || 3) + '"></div>' +
+      '<div class="field"><label>Transition</label><select id="inp-tr">' +
+        ['cut','fade','slide','zoom','whip-pan','blur-zoom','iris-wipe','3d-flip','glitch-cut'].map(t => '<option value="' + t + '" ' + (clip.transition === t ? 'selected' : '') + '>' + t + '</option>').join('') +
+      '</select></div>';
+    box.appendChild(metaRow);
+    metaRow.querySelector('#inp-dur').onchange = e => {
+      const proj = structuredClone(state.project);
+      proj.clips[selectedClipIdx].duration = Math.max(0.6, Number(e.target.value) || 3);
+      saveProject({ project: proj }, true);
+    };
+    metaRow.querySelector('#inp-tr').onchange = e => {
+      const proj = structuredClone(state.project);
+      proj.clips[selectedClipIdx].transition = e.target.value;
+      saveProject({ project: proj });
+    };
+
+    // Dynamic props fields (with monospace code editors for custom-html-scene & checkbox for booleans)
+    const props = clip.props || {};
+    for (const [k, v] of Object.entries(props)) {
+      const f = document.createElement('div');
+      f.className = 'field';
+      const isCode = k === 'html' || k === 'css' || k === 'script';
+      const isBool = typeof v === 'boolean';
+      const isLong = isCode || String(v).length > 56;
+      if (isBool) {
+        f.innerHTML = '<label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" style="width:auto"' + (v ? ' checked' : '') + '> ' + k + '</label>';
+        const cb = f.querySelector('input');
+        cb.onchange = () => {
+          const proj = structuredClone(state.project);
+          proj.clips[selectedClipIdx].props[k] = Boolean(cb.checked);
+          saveProject({ project: proj });
+        };
+      } else {
+        f.innerHTML = '<label>' + k + (isCode ? ' (live code)' : '') + '</label>' +
+          (isLong ? '<textarea' + (isCode ? ' style="min-height:110px;font-family:var(--mono);font-size:11px"' : '') + '></textarea>' : '<input>');
+        const ctrl = f.querySelector(isLong ? 'textarea' : 'input');
+        ctrl.value = String(v ?? '');
+        ctrl.onchange = () => {
+          const proj = structuredClone(state.project);
+          proj.clips[selectedClipIdx].props[k] = typeof v === 'number' ? Number(ctrl.value) : ctrl.value;
+          saveProject({ project: proj, reloadAudio: k === 'videoUrl' || k === 'videoVolume' || k === 'trimStart' });
+        };
+      }
+      box.appendChild(f);
+    }
+  }
+
+  function renderTimeline() {
+    const dur = state.timeline.totalDuration || 1;
+    const vLane = $('track-video');
+    vLane.innerHTML = '';
+    state.timeline.clips.forEach((c, idx) => {
+      const el = document.createElement('div');
+      el.className = 'clip-block' + (selectedOverlayIdx < 0 && idx === selectedClipIdx ? ' selected' : '');
+      el.style.width = ((c.duration / dur) * 100).toFixed(4) + '%';
+      el.innerHTML = '<span>' + c.name + '</span><span style="opacity:0.7;font-size:10px">' + c.duration + 's</span><div class="clip-trim-handle" title="Drag to trim clip duration"></div>';
+      el.onclick = e => {
+        if (e.target.classList.contains('clip-trim-handle')) return;
+        selectedOverlayIdx = -1;
+        selectedClipIdx = idx;
+        renderInspector(); renderTimeline(); seekTo(c.start + 0.35);
+      };
+      const handle = el.querySelector('.clip-trim-handle');
+      handle.onmousedown = e => {
+        e.stopPropagation();
+        stopPlayback();
+        const laneW = vLane.getBoundingClientRect().width || 600;
+        const startX = e.clientX;
+        const origDur = c.duration;
+        const secPerPx = dur / laneW;
+        let latestDur = origDur;
+        const onMove = ev => {
+          latestDur = Math.max(0.6, Number((origDur + (ev.clientX - startX) * secPerPx).toFixed(2)));
+          el.querySelector('span:nth-child(2)').textContent = latestDur + 's';
+        };
+        const onUp = () => {
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onUp);
+          if (Math.abs(latestDur - origDur) >= 0.05) {
+            const proj = structuredClone(state.project);
+            proj.clips[idx].duration = latestDur;
+            selectedClipIdx = idx;
+            selectedOverlayIdx = -1;
+            saveProject({ project: proj }, true);
+            toast('Trimmed "' + c.name + '" to ' + latestDur + 's');
+          }
+        };
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+      };
+      vLane.appendChild(el);
+    });
+
+    const oLane = $('track-overlays');
+    oLane.innerHTML = '';
+    (state.project.overlays || []).forEach((ov, idx) => {
+      const el = document.createElement('div');
+      el.className = 'ov-block' + (idx === selectedOverlayIdx ? ' selected' : '');
+      el.style.left = (((ov.start || 0) / dur) * 100).toFixed(3) + '%';
+      el.style.width = (((ov.duration || 3) / dur) * 100).toFixed(3) + '%';
+      el.textContent = '[' + (ov.type || ov.kind || 'ov') + '] ' + (ov.label || ov.text || ov.url || ov.src || 'Overlay');
+      el.title = 'Click to edit V2 overlay in Inspector';
+      el.onclick = () => {
+        selectedOverlayIdx = idx;
+        renderInspector(); renderTimeline(); seekTo((ov.start || 0) + 0.15);
+      };
+      oLane.appendChild(el);
+    });
+
+    const cLane = $('track-captions');
+    cLane.innerHTML = '';
+    for (const cue of state.timeline.captions) {
+      const el = document.createElement('div');
+      el.className = 'cap-cue';
+      el.style.left = ((cue.start / dur) * 100).toFixed(3) + '%';
+      el.style.width = (((cue.end - cue.start) / dur) * 100).toFixed(3) + '%';
+      el.textContent = cue.text;
+      cLane.appendChild(el);
+    }
+
+    renderWaveformBars();
+  }
+
+  function renderAll(reloadAudio = false) {
+    const p = state.project;
+    $('stage-dim').textContent = p.width + '×' + p.height + ' · ' + p.fps + ' FPS · ' + state.timeline.totalDuration.toFixed(1) + 's';
+    $('aspect-select').value = p.width + 'x' + p.height;
+    $('fps-select').value = String(p.fps);
+    $('cap-enabled').checked = p.captionsEnabled !== false;
+    $('cap-srt').value = p.captionsSrt || '';
+    $('soundtrack-select').value = p.soundtrack || 'launch';
+    $('font-pair-select').value = p.fontPair || 'space-inter';
+    $('col-primary').value = p.theme.primary || '#38e8ff';
+    $('col-accent').value = p.theme.accent || '#8b5cf6';
+    $('json-viewer').value = JSON.stringify(p, null, 2);
+
+    // Populate uploads + voiceover selector
+    const uploads = state.uploads || [];
+    const wavs = uploads.filter(u => u.ext === '.wav');
+    $('voiceover-select').innerHTML = '<option value="">None (Music Only)</option>' +
+      wavs.map(u => '<option value="' + u.url + '">' + u.name + '</option>').join('');
+    $('voiceover-select').value = p.voiceoverUrl || '';
+    $('upload-list').innerHTML = uploads.length
+      ? uploads.map(u => '<div style="display:flex;justify-content:space-between;gap:6px;background:var(--panel-2);padding:6px 8px;border-radius:6px"><span style="overflow:hidden;text-overflow:ellipsis">' + u.name + '</span><button data-use="' + u.url + '" style="padding:2px 6px;font-size:10px">Use</button></div>').join('')
+      : '<div>No uploaded files yet. Upload PNG, WebP, SVG, MP4, or WAV above.</div>';
+    $('upload-list').querySelectorAll('[data-use]').forEach(btn => {
+      btn.onclick = () => {
+        $('ov-src').value = btn.dataset.use;
+        if (btn.dataset.use.endsWith('.mp4') || btn.dataset.use.endsWith('.webm')) $('ov-kind').value = 'video';
+        else $('ov-kind').value = 'image';
+        toast('Loaded ' + btn.dataset.use + ' into V2 Overlay builder');
+      };
+    });
+    $('pipeline-text').textContent = state.pipeline.pro1080p60Ready
+      ? 'Chromium + FFmpeg 1080p60 Ready'
+      : 'Local Studio · HTML5 + Zero-Dep Engine';
+
+    const swatches = $('theme-swatches');
+    swatches.innerHTML = '';
+    for (const th of state.themes) {
+      const btn = document.createElement('button');
+      btn.className = 'swatch' + (th.id === p.theme.id ? ' active' : '');
+      btn.innerHTML = '<div class="swatch-dots"><span style="background:' + th.primary + '"></span><span style="background:' + th.accent + '"></span></div>' + th.name;
+      btn.onclick = () => { const proj = structuredClone(state.project); proj.theme = structuredClone(th); saveProject({ project: proj }); };
+      swatches.appendChild(btn);
+    }
+
+    renderBlocksList();
+    renderInspector();
+    renderTimeline();
+    resizeStageBox();
+    if (reloadAudio && p.soundtrack !== 'none') audioEl.src = '/api/audio.wav?v=' + Date.now();
+  }
+
+  // Tabs switching
+  document.querySelectorAll('[data-left]').forEach(btn => btn.onclick = () => {
+    document.querySelectorAll('[data-left]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    ['blocks','media','captions','theme'].forEach(id => { $('left-' + id).style.display = id === btn.dataset.left ? 'flex' : 'none'; });
+  });
+  document.querySelectorAll('[data-right]').forEach(btn => btn.onclick = () => {
+    document.querySelectorAll('[data-right]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    ['props','json'].forEach(id => { $('right-' + id).style.display = id === btn.dataset.right ? 'flex' : 'none'; });
+  });
+
+  // Top & transport bindings
+  $('btn-play').onclick = togglePlay;
+  $('btn-prev').onclick = () => { stopPlayback(); seekTo(currentTime - 1 / (state?.project?.fps || 60)); };
+  $('btn-next').onclick = () => { stopPlayback(); seekTo(currentTime + 1 / (state?.project?.fps || 60)); };
+  $('btn-start').onclick = () => { stopPlayback(); seekTo(0); };
+  $('btn-split').onclick = splitClipAtPlayhead;
+  $('btn-dup').onclick = duplicateSelectedClip;
+  $('btn-undo').onclick = undoProject;
+  $('btn-redo').onclick = redoProject;
+  $('block-search').oninput = renderBlocksList;
+  $('block-cat-filter').onchange = renderBlocksList;
+  $('font-pair-select').onchange = e => {
+    const proj = structuredClone(state.project);
+    proj.fontPair = e.target.value;
+    saveProject({ project: proj });
+  };
+  $('voiceover-select').onchange = e => {
+    const proj = structuredClone(state.project);
+    proj.voiceoverUrl = e.target.value;
+    saveProject({ project: proj }, true);
+    toast(e.target.value ? 'Linked A2 voiceover WAV with automatic A1 music ducking' : 'Removed A2 voiceover');
+  };
+  $('btn-upload-media').onclick = async () => {
+    const inp = $('media-upload-input');
+    const file = inp.files && inp.files[0];
+    if (!file) { toast('Choose a PNG, JPG, WebP, SVG, MP4, WebM, or WAV file first'); return; }
+    const res = await fetch('/api/upload?name=' + encodeURIComponent(file.name), { method: 'POST', body: file });
+    const out = await res.json();
+    if (!out.ok) { toast('Upload failed: ' + out.error); return; }
+    state.uploads = out.uploads;
+    $('ov-src').value = out.url;
+    renderAll(false);
+    toast('Uploaded ' + file.name + ' (' + Math.round(out.bytes / 1024) + ' KB)');
+  };
+  $('btn-add-overlay').onclick = () => {
+    const proj = structuredClone(state.project);
+    proj.overlays = proj.overlays || [];
+    const kind = $('ov-kind').value;
+    const val = $('ov-src').value.trim();
+    proj.overlays.push({
+      id: 'ov-' + Date.now(),
+      type: kind,
+      kind,
+      start: Number(currentTime.toFixed(2)),
+      duration: Math.max(0.5, Number($('ov-dur').value) || 3),
+      label: kind === 'badge' ? val : 'Overlay',
+      url: kind !== 'badge' ? val : '',
+      position: kind === 'badge' ? 'pip-tl' : 'pip-br',
+      opacity: 0.96,
+      scale: 1,
+    });
+    saveProject({ project: proj });
+    toast('Added V2 ' + kind + ' overlay at ' + currentTime.toFixed(1) + 's');
+  };
+
+  $('preset-select').onchange = e => { stopPlayback(); selectedClipIdx = 0; currentTime = 0; saveProject({ preset: e.target.value }, true); };
+  $('aspect-select').onchange = e => {
+    const [w, h] = e.target.value.split('x').map(Number);
+    const proj = structuredClone(state.project); proj.width = w; proj.height = h;
+    saveProject({ project: proj });
+  };
+  $('fps-select').onchange = e => { const proj = structuredClone(state.project); proj.fps = Number(e.target.value); saveProject({ project: proj }); };
+  $('soundtrack-select').onchange = e => { const proj = structuredClone(state.project); proj.soundtrack = e.target.value; saveProject({ project: proj }, true); };
+  $('col-primary').onchange = e => { const proj = structuredClone(state.project); proj.theme.primary = e.target.value; saveProject({ project: proj }); };
+  $('col-accent').onchange = e => { const proj = structuredClone(state.project); proj.theme.accent = e.target.value; saveProject({ project: proj }); };
+  $('btn-apply-caps').onclick = () => {
+    const proj = structuredClone(state.project);
+    proj.captionsEnabled = $('cap-enabled').checked;
+    proj.captionStyle = $('cap-style').value;
+    proj.captionsSrt = $('cap-srt').value;
+    saveProject({ project: proj });
+    toast('Updated word-level captions (' + state.timeline.captions.length + ' cues)');
+  };
+  $('btn-export-html').onclick = () => { window.location.href = '/api/export/html'; toast('Downloading standalone seek-deterministic HTML5 composition'); };
+  $('btn-render').onclick = async () => {
+    toast('Building composition...');
+    const res = await fetch('/api/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ format: 'mp4' }) });
+    const rep = await res.json();
+    if (rep.mode === 'chromium-ffmpeg-1080p60') toast('Rendered 1080p60 MP4: ' + rep.output, 7000);
+    else toast('Compiled deterministic HTML + WAV soundtrack (' + rep.htmlPath + '). ' + (rep.nextStep || ''), 7000);
+  };
+
+  // Drag scrubber
+  const scrubber = $('scrubber');
+  let dragging = false;
+  const scrubFromEvent = e => {
+    if (!state) return;
+    const rect = scrubber.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    seekTo(ratio * (state.timeline.totalDuration || 1));
+  };
+  scrubber.onmousedown = e => { stopPlayback(); dragging = true; scrubFromEvent(e); };
+  window.addEventListener('mousemove', e => { if (dragging) scrubFromEvent(e); });
+  window.addEventListener('mouseup', () => { dragging = false; });
+
+  // Keyboard shortcuts (Space = play/pause, Left/Right = frame step, S = split, Ctrl+D = dup, Ctrl+Z/Shift+Z = undo/redo)
+  window.addEventListener('keydown', e => {
+    if (['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) redoProject(); else undoProject();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateSelectedClip(); return; }
+    if (e.key.toLowerCase() === 's') { e.preventDefault(); splitClipAtPlayhead(); return; }
+    if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    if (e.code === 'ArrowLeft') { e.preventDefault(); stopPlayback(); seekTo(currentTime - 1 / (state?.project?.fps || 60)); }
+    if (e.code === 'ArrowRight') { e.preventDefault(); stopPlayback(); seekTo(currentTime + 1 / (state?.project?.fps || 60)); }
+  });
+
+  // Boot Studio
+  fetch('/api/state').then(r => r.json()).then(data => {
+    state = data;
+    $('preset-select').innerHTML = data.presets.map(p => '<option value="' + p.id + '">' + p.name + '</option>').join('');
+    $('preset-select').value = data.project.id;
+    $('cap-style').innerHTML = data.captionStyles.map(s => '<option value="' + s.id + '">' + s.name + '</option>').join('');
+    $('cap-style').value = data.project.captionStyle || 'glass-pill';
+    $('font-pair-select').innerHTML = (data.fontPairs || []).map(f => '<option value="' + f.id + '">' + f.name + '</option>').join('');
+    $('block-cat-filter').innerHTML = '<option value="">All Categories (' + data.blocks.length + ' blocks)</option>' +
+      (data.categories || []).map(c => '<option value="' + c.id + '">' + c.label + '</option>').join('');
+    audioEl.src = '/api/audio.wav?v=' + Date.now();
+    updateHistoryButtons();
+    renderAll(false);
+    refreshWaveform();
+    frame.onload = () => seekTo(0.8);
+  });
+})();
+</script>
+</body>
+</html>

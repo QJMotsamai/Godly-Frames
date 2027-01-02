@@ -1,0 +1,22 @@
+services:
+  studio:
+    build: .
+    ports:
+      - "3333:3333"
+    volumes:
+      - ./out:/app/out
+      - ./.godly-uploads:/app/.godly-uploads
+    environment:
+      - PORT=3333
+      - GODLY_NO_SANDBOX=1
+  agent:
+    build: .
+    command: ["node", "src/cli/agent.mjs", "http"]
+    ports:
+      - "8124:8124"
+    volumes:
+      - ./out:/app/out
+    environment:
+      - PORT=8124
+      - GODLY_ALLOWED_REPO_ROOTS=/app
+      - GODLY_WORK_DIR=/app/out/agent-work
