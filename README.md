@@ -7,7 +7,6 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/QJMotsamai/GODLY-FRAMES"><img src="https://img.shields.io/github/stars/QJMotsamai/GODLY-FRAMES?style=flat" alt="GitHub stars"></a>
   <img src="https://img.shields.io/badge/version-2.0.0-4f46e5?style=flat" alt="Version 2.0.0">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=flat" alt="Apache 2.0 License"></a>
   <img src="https://img.shields.io/badge/node-%3E%3D20-brightgreen?style=flat" alt="Node.js 20+">
