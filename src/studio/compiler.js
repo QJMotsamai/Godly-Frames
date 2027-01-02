@@ -199,6 +199,7 @@ ${fontLink}
   }
   .gf-vertical .gf-scene { padding: calc(104 * var(--u)) calc(52 * var(--u)); }
   .gf-fit-box {
+    position: relative; z-index: 2;
     width: 100%; max-width: 100%;
     display: flex; flex-direction: column; justify-content: center; align-items: center;
     transform-origin: center center;
@@ -760,11 +761,11 @@ ${trackMetaHtml}
       case 'logo-trust-marquee': {
         const shift1 = -(lt * 130) % 900;
         const shift2 = (lt * 110) % 900 - 900;
-        return '<div style="width:100%;display:flex;flex-direction:column;align-items:center;gap:calc(34 * var(--u));overflow:hidden">' +
+        return '<div style="width:100%;max-width:100%;display:flex;flex-direction:column;align-items:center;gap:calc(34 * var(--u));overflow:hidden">' +
           '<div class="gf-pill"><span class="gf-dot"></span>' + esc(p.eyebrow) + '</div>' +
           '<div class="gf-h2" style="text-align:center">' + esc(p.title) + '</div>' +
-          '<div class="gf-marquee-row" style="transform:translateX(' + shift1.toFixed(1) + 'px);color:var(--primary)">' + esc(p.row1) + ' · ' + esc(p.row1) + '</div>' +
-          '<div class="gf-marquee-row" style="transform:translateX(' + shift2.toFixed(1) + 'px);color:var(--muted)">' + esc(p.row2) + ' · ' + esc(p.row2) + '</div>' +
+          '<div style="width:100%;overflow:hidden"><div class="gf-marquee-row" style="transform:translateX(' + shift1.toFixed(1) + 'px);color:var(--primary)">' + esc(p.row1) + ' · ' + esc(p.row1) + '</div></div>' +
+          '<div style="width:100%;overflow:hidden"><div class="gf-marquee-row" style="transform:translateX(' + shift2.toFixed(1) + 'px);color:var(--muted)">' + esc(p.row2) + ' · ' + esc(p.row2) + '</div></div>' +
         '</div>';
       }
       case 'testimonial-spotlight': {
@@ -955,30 +956,37 @@ ${trackMetaHtml}
     const existingCanvas = sceneLayer.querySelector('canvas.gf-webgl');
     const html = '<div class="gf-scene" style="' + tStyle + '"><div class="gf-fit-box">' + renderBlockHtml(clip, lt, u) + '</div></div>';
     const isShaderBlock = ['webgl-aurora-hero', 'webgl-3d-holo-stage', 'webgl-cyber-grid', 'webgl-liquid-chrome'].includes(clip.blockId);
-    if (existingCanvas && isShaderBlock) {
-      sceneLayer.innerHTML = html;
-      const freshCanvas = sceneLayer.querySelector('canvas.gf-webgl');
-      if (freshCanvas) {
-        freshCanvas.replaceWith(existingCanvas);
-        renderWebglShader(existingCanvas, existingCanvas.dataset.shader, lt);
-      }
-    } else {
-      sceneLayer.innerHTML = html;
-      const cv = sceneLayer.querySelector('canvas.gf-webgl');
-      if (cv) renderWebglShader(cv, cv.dataset.shader, lt);
-    }
-    const cv3d = sceneLayer.querySelector('canvas.gf-canvas3d');
-    if (cv3d) renderCanvas3D(cv3d, lt);
-
-    // Deterministic safe-frame auto-fit guard: guarantees zero clipping/overflow even on long messy user copy
+    sceneLayer.innerHTML = html;
+    const sceneEl = sceneLayer.querySelector('.gf-scene');
     const fitBox = sceneLayer.querySelector('.gf-fit-box');
-    if (fitBox && !fitBox.querySelector('canvas.gf-webgl, canvas.gf-canvas3d')) {
+
+    // Hoist full-bleed WebGL & 3D canvases out of .gf-fit-box so background shaders stay 100% edge-to-edge
+    // while foreground typography & UI inside .gf-fit-box still auto-fit safely on any messy copy.
+    if (sceneEl && fitBox) {
+      const freshWebgl = fitBox.querySelector('canvas.gf-webgl');
+      if (freshWebgl) {
+        if (existingCanvas && isShaderBlock) {
+          freshWebgl.remove();
+          sceneEl.insertBefore(existingCanvas, fitBox);
+          renderWebglShader(existingCanvas, existingCanvas.dataset.shader, lt);
+        } else {
+          sceneEl.insertBefore(freshWebgl, fitBox);
+          renderWebglShader(freshWebgl, freshWebgl.dataset.shader, lt);
+        }
+      }
+      const cv3d = fitBox.querySelector('canvas.gf-canvas3d');
+      if (cv3d) {
+        sceneEl.insertBefore(cv3d, fitBox);
+        renderCanvas3D(cv3d, lt);
+      }
+
+      // Deterministic safe-frame auto-fit guard across ALL 50 blocks (16:9, 9:16, 1:1)
       const safeW = DATA.width * (DATA.isVertical ? 0.88 : 0.90);
       const safeH = DATA.height * (DATA.captionsEnabled ? 0.78 : 0.86);
-      const bw = Math.max(fitBox.scrollWidth, fitBox.offsetWidth);
-      const bh = Math.max(fitBox.scrollHeight, fitBox.offsetHeight);
+      const bw = Math.max(fitBox.offsetWidth, fitBox.scrollWidth);
+      const bh = Math.max(fitBox.offsetHeight, fitBox.scrollHeight);
       if (bw > safeW || bh > safeH) {
-        const fitScale = Math.max(0.45, Math.min(safeW / Math.max(1, bw), safeH / Math.max(1, bh)));
+        const fitScale = Math.max(0.28, Math.min(safeW / Math.max(1, bw), safeH / Math.max(1, bh)));
         fitBox.style.transform = 'scale(' + fitScale.toFixed(4) + ')';
       }
     }

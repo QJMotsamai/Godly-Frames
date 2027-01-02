@@ -149,7 +149,13 @@ async function main() {
     };
     writeFileSync(resolve(shotDir, 'qa-report.json'), JSON.stringify(summary, null, 2));
     console.log(JSON.stringify(summary, null, 2));
-    if (!summary.ok) process.exitCode = 1;
+    if (!summary.ok) {
+      for (const r of summary.results) {
+        for (const err of r.errors) console.log(`::error::[${r.label}] JS Error: ${err}`);
+        for (const ov of r.overflows) console.log(`::error::[${r.label}] Overflow on ${ov.blockId}: ${ov.boxW}x${ov.boxH} vs ${ov.stageW}x${ov.stageH} (L:${ov.outLeft} R:${ov.outRight} T:${ov.outTop} B:${ov.outBottom})`);
+      }
+      process.exitCode = 1;
+    }
   } finally {
     await browser.close();
   }
